@@ -16,7 +16,14 @@
 //!
 //! Run: `cargo run -p e16_timer_clock`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Timer ids are yours to choose; they distinguish several timers on one
 /// window (wparam of WM_TIMER carries the id back).
@@ -24,35 +31,33 @@ const CLOCK_TIMER: usize = 1;
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e16_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e16_class"),
             w!("e16 · Timer Clock"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             520,
             260,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         // Fire roughly every 250 ms. Faster than the 1 s display resolution
         // on purpose: timers drift and coalesce, so sampling 4x per second
@@ -71,26 +76,27 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_TIMER => {
                 // wparam = the timer id. With one timer the check is
                 // optional, but it's the habit that scales.
-                if wparam == CLOCK_TIMER {
+                if wparam.0 == CLOCK_TIMER {
                     // `false` = don't erase the background first; we paint
                     // every pixel of the text box ourselves below, which
                     // avoids the erase-then-draw flicker.
                     _ = InvalidateRect(Some(hwnd), None, false);
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -113,58 +119,54 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     96,
                     0,
                     0,
-                    0,
-                    FW_BOLD,
-                    0,
+                    0,FW_BOLD.0,
                     0,
                     0,
-                    DEFAULT_CHARSET as u32,
-                    OUT_DEFAULT_PRECIS as u32,
-                    CLIP_DEFAULT_PRECIS as u32,
-                    CLEARTYPE_QUALITY as u32,
-                    (FIXED_PITCH | FF_MODERN) as u32,
+                    0,
+                    DEFAULT_CHARSET,
+                    OUT_DEFAULT_PRECIS,
+                    CLIP_DEFAULT_PRECIS,
+                    CLEARTYPE_QUALITY,(FIXED_PITCH.0 | FF_MODERN.0) as u32,
                     w!("Consolas"),
                 );
-                let old_font = SelectObject(hdc, big as HGDIOBJ);
+                let old_font = SelectObject(hdc, big.into());
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0x10, 0x30, 0x70));
 
-                let wide = to_wide(&time);
+                let mut wide = to_wide(&time);
                 let mut time_rect = rect;
                 time_rect.bottom -= 50;
+                let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,
-                    PCWSTR::from_raw(wide.as_ptr()),
-                    -1,
+                    hdc,&mut wide[..wide_len],
                     &mut time_rect,
-                    (DT_CENTER | DT_VCENTER | DT_SINGLELINE) as u32,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 );
 
                 // Back to the default font for the date line.
                 SelectObject(hdc, old_font);
-                _ = DeleteObject(big as HGDIOBJ);
+                _ = DeleteObject(big.into());
 
                 _ = SetTextColor(hdc, rgb(0x60, 0x60, 0x60));
-                let wide = to_wide(&date);
+                let mut wide = to_wide(&date);
                 let mut date_rect = rect;
                 date_rect.top = rect.bottom - 50;
+                let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,
-                    PCWSTR::from_raw(wide.as_ptr()),
-                    -1,
+                    hdc,&mut wide[..wide_len],
                     &mut date_rect,
-                    (DT_CENTER | DT_VCENTER | DT_SINGLELINE) as u32,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 );
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 // Timers die with their window anyway, but being explicit
                 // is the habit that prevents leaks with thread timers.
                 _ = KillTimer(Some(hwnd), CLOCK_TIMER);
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

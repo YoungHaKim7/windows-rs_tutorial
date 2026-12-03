@@ -17,39 +17,43 @@
 //!
 //! Run: `cargo run -p e23_brushes`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e23_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e23_class"),
             w!("e23 · Brush Gallery"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             780,
             460,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -60,16 +64,17 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -79,7 +84,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
                 // A thin outline makes each swatch's extent visible.
                 let pen = CreatePen(PS_SOLID, 1, rgb(0x80, 0x80, 0x80));
-                let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+                let old_pen = SelectObject(hdc, pen.into());
 
                 // ---- Row 1: solid brushes ---------------------------------
                 let solids: [(&str, COLORREF); 5] = [
@@ -95,20 +100,20 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // Create → select (remember old) → use → restore → delete.
                     // The same five-step etiquette as pens in e22.
                     let brush = CreateSolidBrush(color);
-                    let old = SelectObject(hdc, brush as HGDIOBJ);
+                    let old = SelectObject(hdc, brush.into());
                     _ = Rectangle(hdc, x, y, x + cw, y + ch); // fills with brush, outlines with pen
                     SelectObject(hdc, old);
-                    _ = DeleteObject(brush as HGDIOBJ);
+                    _ = DeleteObject(brush.into());
 
                     let wide = to_wide(name);
-                    _ = TextOutW(hdc, x + 8, y + ch + 4, PCWSTR::from_raw(wide.as_ptr()), -1);
+                    _ = TextOutW(hdc, x + 8, y + ch + 4, &wide[..wide.len() - 1]);
                     x += cw + 16;
                 }
 
                 // ---- Row 2: the six hatch styles ---------------------------
                 // HS_* constants (i32) name the pattern; the hatch strokes
                 // use the brush color, the gaps use the DC background.
-                let hatches: [(&str, i32); 6] = [
+                let hatches: [(&str, HATCH_BRUSH_STYLE); 6] = [
                     ("HS_HORIZONTAL", HS_HORIZONTAL),
                     ("HS_VERTICAL", HS_VERTICAL),
                     ("HS_FDIAGONAL", HS_FDIAGONAL), // forward: top-left → bottom-right
@@ -125,13 +130,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // the default, is what makes this take effect.)
                     _ = SetBkColor(hdc, rgb(0xF4, 0xEF, 0xE2));
                     let brush = CreateHatchBrush(style, rgb(0x20, 0x40, 0x80));
-                    let old = SelectObject(hdc, brush as HGDIOBJ);
+                    let old = SelectObject(hdc, brush.into());
                     _ = Rectangle(hdc, x, y, x + cw, y + ch);
                     SelectObject(hdc, old);
-                    _ = DeleteObject(brush as HGDIOBJ);
+                    _ = DeleteObject(brush.into());
 
                     let wide = to_wide(name);
-                    _ = TextOutW(hdc, x + 6, y + ch + 4, PCWSTR::from_raw(wide.as_ptr()), -1);
+                    _ = TextOutW(hdc, x + 6, y + ch + 4, &wide[..wide.len() - 1]);
                     x += cw + 14;
                 }
 
@@ -140,7 +145,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // COLOR_* indexes — exactly what Windows itself paints
                 // buttons, faces, and windows with. NO DeleteObject for
                 // these; they are shared for the whole session.
-                let systems: [(&str, i32); 5] = [
+                let systems: [(&str, SYS_COLOR_INDEX); 5] = [
                     ("COLOR_BTNFACE", COLOR_BTNFACE),
                     ("COLOR_WINDOW", COLOR_WINDOW),
                     ("COLOR_WINDOWFRAME", COLOR_WINDOWFRAME),
@@ -165,18 +170,18 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // (FillRect needs no SelectObject — takes the brush directly.)
 
                     let wide = to_wide(name);
-                    _ = TextOutW(hdc, x + 8, y + ch + 4, PCWSTR::from_raw(wide.as_ptr()), -1);
+                    _ = TextOutW(hdc, x + 8, y + ch + 4, &wide[..wide.len() - 1]);
                     x += cw + 16;
                 }
 
                 SelectObject(hdc, old_pen);
-                _ = DeleteObject(pen as HGDIOBJ);
+                _ = DeleteObject(pen.into());
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

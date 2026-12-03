@@ -51,10 +51,10 @@ jobs:
       - name: Clippy without default features
         run: cargo clippy --no-default-features --lib --bins --tests -- -D warnings
 
-  test:
-    name: Unit Tests (Windows)
+  build:
+    name: Build all examples (Windows)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v4
@@ -63,11 +63,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@nextest
-
-      - name: Compile tests
-        run: cargo test --all-features --workspace --lib --tests --no-run
-
-      - name: Run tests
-        run: cargo nextest run --all-features --workspace --lib --tests --no-capture
+      # All 100 examples are GUI binaries with no unit tests, so the CI
+      # gate is "everything compiles and links" (plus clippy/fmt above).
+      - name: Build workspace
+        run: cargo build --workspace --all-features

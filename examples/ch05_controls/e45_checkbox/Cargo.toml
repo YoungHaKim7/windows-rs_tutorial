@@ -10,4 +10,11 @@ description.workspace = true
 workspace = true
 # sysinfoapi: GetLocalTime (and SYSTEMTIME's natural home is minwinbase,
 # pulled in by winuser) — the clock in the title bar needs it.
-features = ["winuser", "libloaderapi", "sysinfoapi"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_UI_Controls",
+    "Win32_UI_WindowsAndMessaging",
+]

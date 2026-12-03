@@ -21,7 +21,14 @@
 //!
 //! Run: `cargo run -p e91_process_list`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::Diagnostics::ToolHelp::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDC_LIST: i32 = 1001;
 const IDC_REFRESH: i32 = 1002;
@@ -33,70 +40,66 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e91_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e91_class"),
             w!("e91 · Process List"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             480,
             520,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
         let list = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("LISTBOX"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE | WS_BORDER | LBS_NOTIFY | WS_VSCROLL) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_BORDER.0 | LBS_NOTIFY as u32 | WS_VSCROLL.0),
             20,
             20,
             420,
             400,
             Some(hwnd),
-            Some(IDC_LIST as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_LIST as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!list.is_null());
+        ).expect("CreateWindowExW failed");
 
         let refresh = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Refresh"),
-            (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
             20,
             436,
             110,
             34,
             Some(hwnd),
-            Some(IDC_REFRESH as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_REFRESH as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!refresh.is_null());
+        ).expect("CreateWindowExW failed");
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_list = list;
@@ -127,13 +130,13 @@ fn wide_array_to_string(buf: &[u16]) -> String {
 /// Take a fresh process snapshot and (re)fill the list box.
 unsafe fn refresh_list(hwnd: HWND, hwnd_list: HWND) {
     unsafe {
-        _ = SendMessageW(hwnd_list, LB_RESETCONTENT as u32, 0, 0);
+        _ = SendMessageW(hwnd_list, LB_RESETCONTENT,None,None);
 
         // TH32CS_SNAPPROCESS: "include the process list". 0 = all processes
         // (a pid here would snapshot just that one). On failure this returns
         // INVALID_HANDLE_VALUE (-1), NOT a null handle — a trap for anyone
         // testing .is_null().
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS as u32, 0);
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).expect("CreateToolhelp32Snapshot failed");
         if snap == INVALID_HANDLE_VALUE {
             _ = SetWindowTextW(hwnd, w!("e91 · CreateToolhelp32Snapshot failed"));
             return;
@@ -147,15 +150,15 @@ unsafe fn refresh_list(hwnd: HWND, hwnd_list: HWND) {
         };
 
         let mut count = 0usize;
-        if Process32FirstW(snap, &mut entry).as_bool() {
+        if Process32FirstW(snap, &mut entry).is_ok() {
             loop {
                 let name = wide_array_to_string(&entry.szExeFile);
                 let line = format!("{:6}  {}", entry.th32ProcessID, name);
                 let wide = to_wide(&line);
-                _ = SendMessageW(hwnd_list, LB_ADDSTRING as u32, 0, wide.as_ptr() as isize);
+                _ = SendMessageW(hwnd_list, LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
                 count += 1;
 
-                if !Process32NextW(snap, &mut entry).as_bool() {
+                if !Process32NextW(snap, &mut entry).is_ok() {
                     break; // normal end of the walk
                 }
             }
@@ -176,29 +179,29 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
-                if notification == BN_CLICKED as u32 && control_id == IDC_REFRESH as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
+                if notification == BN_CLICKED && control_id == IDC_REFRESH as u32 {
                     refresh_list(hwnd, state.hwnd_list);
                 }
-                0
+                LRESULT(0)
             }
             WM_SIZE => {
                 // Keep the list + button glued to the window on resize:
                 // LOWORD/HIWORD of lparam = new client width/height (there
                 // is no GET_X_LPARAM-style helper in this crate — inline it).
-                let w = (lparam & 0xffff) as u16 as i32;
-                let h = ((lparam >> 16) & 0xffff) as u16 as i32;
+                let w = (lparam.0 & 0xffff) as u16 as i32;
+                let h = ((lparam.0 >> 16) & 0xffff) as u16 as i32;
                 _ = MoveWindow(state.hwnd_list, 20, 20, w - 40, h - 80, true);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -207,7 +210,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

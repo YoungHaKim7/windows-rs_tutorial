@@ -11,4 +11,11 @@ workspace = true
 # "winreg" supplies RegCreateKeyExW/RegQueryValueExW/RegSetValueExW and
 # HKEY_CURRENT_USER; "winerror" supplies the LSTATUS result codes we compare
 # against (ERROR_SUCCESS, ERROR_FILE_NOT_FOUND).
-features = ["winuser", "libloaderapi", "winreg", "winerror"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_UI_WindowsAndMessaging",
+]

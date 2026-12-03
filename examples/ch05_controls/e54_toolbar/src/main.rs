@@ -22,7 +22,14 @@
 //!
 //! Run: `cargo run -p e54_toolbar`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Command ids for the four buttons — deliberately in the 1000s range,
 /// where menu ids live too: in a real app File>New on the menu bar and
@@ -44,39 +51,37 @@ fn main() {
         // status bar — e51/e53).
         let icc = INITCOMMONCONTROLSEX {
             dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
-            dwICC: ICC_BAR_CLASSES as u32,
+            dwICC: ICC_BAR_CLASSES,
         };
         _ = InitCommonControlsEx(&icc);
 
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e54_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e54_class"),
             w!("e54 · Toolbar — click the standard buttons"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             480,
             260,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -90,20 +95,19 @@ fn main() {
         // here (so no tooltip text is shown — the plumbing alone is the
         // point). CCS_TOP (docked at the top) is the default.
         let toolbar = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             TOOLBARCLASSNAMEW,
             w!(""),
-            (WS_CHILD | WS_VISIBLE | TBSTYLE_FLAT | TBSTYLE_TOOLTIPS) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | TBSTYLE_FLAT as u32 | TBSTYLE_TOOLTIPS as u32),
             0,
             0,
             0,
             0, // the toolbar sizes itself
             Some(hwnd),
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!toolbar.is_null());
+        ).expect("CreateWindowExW failed");
 
         // ---- Step 2: announce your TBBUTTON size -----------------------------
         // comctl32 has grown TBBUTTON-compatible fields across versions;
@@ -111,9 +115,7 @@ fn main() {
         // This must come BEFORE adding any buttons.
         SendMessageW(
             toolbar,
-            TB_BUTTONSTRUCTSIZE as u32,
-            std::mem::size_of::<TBBUTTON>(),
-            0,
+            TB_BUTTONSTRUCTSIZE,Some(WPARAM(std::mem::size_of::<TBBUTTON>())),None,
         );
 
         // ---- Step 3: borrow the standard image strip ---------------------------
@@ -123,9 +125,7 @@ fn main() {
         // constants below are indices INTO that strip.
         SendMessageW(
             toolbar,
-            TB_LOADIMAGES as u32,
-            IDB_STD_SMALL_COLOR as usize,
-            HINST_COMMCTRL as isize,
+            TB_LOADIMAGES,Some(WPARAM(IDB_STD_SMALL_COLOR as usize)),Some(LPARAM(-1isize)), // HINST_COMMCTRL = -1 (not in windows-rs 0.101)
         );
 
         // ---- Step 4: describe the buttons -------------------------------------
@@ -140,13 +140,11 @@ fn main() {
         ];
         SendMessageW(
             toolbar,
-            TB_ADDBUTTONSW as u32,
-            buttons.len(),
-            buttons.as_ptr() as LPARAM,
+            TB_ADDBUTTONSW,Some(WPARAM(buttons.len())),Some(LPARAM(buttons.as_ptr() as isize)),
         );
         // Ask the toolbar to fit itself to its content (the docs call this
         // mandatory after adding buttons when the bar manages its own size).
-        SendMessageW(toolbar, TB_AUTOSIZE as u32, 0, 0);
+        SendMessageW(toolbar, TB_AUTOSIZE,None,None);
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_toolbar = toolbar;
@@ -161,7 +159,7 @@ fn main() {
 }
 
 /// One plain enabled toolbar button: STD_* image + command id.
-const fn tbutton(image: i32, command: i32) -> TBBUTTON {
+const fn tbutton(image: u32, command: i32) -> TBBUTTON {
     TBBUTTON {
         iBitmap: image,
         idCommand: command,
@@ -185,25 +183,25 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             // Same channel as e41's BUTTON: notification in HIWORD (0 =
             // BN_CLICKED for toolbar buttons), command id in LOWORD. If a
             // menu bar existed, its items would land here too — same ids,
             // same arms.
             WM_COMMAND => {
-                let control_id = (wparam & 0xffff) as u32;
-                let what = match control_id as i32 {
+                let control_id = (wparam.0 & 0xffff) as u32;
+                let what = match control_id {
                     IDC_FILENEW => "New",
                     IDC_FILEOPEN => "Open",
                     IDC_FILESAVE => "Save",
                     IDC_HELP => "Help",
-                    _ => return 0,
+                    _ => return LRESULT(0),
                 };
                 state.actions += 1;
                 _ = SetWindowTextW(
@@ -213,13 +211,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         state.actions
                     )),
                 );
-                0
+                LRESULT(0)
             }
             // The e53 resize contract: toolbars re-dock on resize only if
             // the parent hands them its WM_SIZE.
             WM_SIZE => {
-                SendMessageW(state.hwnd_toolbar, WM_SIZE as u32, wparam, lparam);
-                0
+                SendMessageW(state.hwnd_toolbar, WM_SIZE,Some(wparam),Some(LPARAM(lparam as isize)));
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -232,13 +230,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = TextOutW(
                     hdc,
                     20,
-                    80,
-                    PCWSTR::from_raw(line.as_ptr()),
-                    line.len() as i32 - 1,
+                    80,&line[..line.len() - 1],
                 );
                 _ = SetBkMode(hdc, OPAQUE);
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -247,7 +243,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

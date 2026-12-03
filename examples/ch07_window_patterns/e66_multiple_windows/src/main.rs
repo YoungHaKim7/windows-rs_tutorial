@@ -29,7 +29,14 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Global on purpose: "how many notes exist right now" is a fact about the
 /// whole app, not about any one window, so a global counter is the honest
@@ -76,17 +83,16 @@ unsafe fn update_main_title(main: HWND) {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         // Class 1: the main application window (boring defaults).
         let main_class = WNDCLASSW {
             lpfnWndProc: Some(main_wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e66_main"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&main_class) != 0);
@@ -97,33 +103,32 @@ fn main() {
         // beats per-class defaults here.
         let note_class = WNDCLASSW {
             lpfnWndProc: Some(note_wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: std::ptr::null_mut(), // each note erases with its own color
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH(std::ptr::null_mut()), // each note erases with its own color
             lpszClassName: w!("e66_note"),
             // CS_DBLCLKS folds two rapid clicks into WM_LBUTTONDBLCLK;
             // without it a double-click is just two WM_LBUTTONDOWNs.
-            style: (CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS) as u32,
+            style: CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&note_class) != 0);
 
         let main_state = Box::into_raw(Box::new(MainState { next_note_id: 1 }));
         let main = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e66_main"),
             w!("e66 · Notes — 0 live"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             480,
             240,
             None,
             None,
-            Some(instance),
-            Some(main_state as LPVOID),
-        );
-        debug_assert!(!main.is_null());
+            Some(instance.into()),
+            Some(main_state as *const _),
+        ).expect("CreateWindowExW failed");
         update_main_title(main);
 
         let mut message = MSG::default();
@@ -161,7 +166,7 @@ unsafe fn spawn_note(owner: HWND, instance: HINSTANCE, id: u32) {
         let y = 140 + ((jitter / 7) % 150) + (id as i32 % 4) * 30;
 
         let note = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e66_note"),
             w!("note"),
             // *** NOT WS_CHILD *** — that is the whole lesson. With
@@ -170,44 +175,43 @@ unsafe fn spawn_note(owner: HWND, instance: HINSTANCE, id: u32) {
             // the note an OWNED window: a free-floating top-level window
             // that nevertheless follows its owner (stays above it,
             // minimizes, hides, and is destroyed with it — automatically).
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             x,
             y,
             220,
             170,
             Some(owner), // owner (no WS_CHILD → ownership, not parenting)
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!note.is_null());
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
     }
 }
 
-extern "system" fn main_wndproc(
+unsafe extern "system" fn main_wndproc(
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
             WM_CREATE => {
                 // State already attached — so child controls can be made
                 // right here, which is exactly why the e65 flavor exists.
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let instance = (*cs).hInstance;
 
                 let button = CreateWindowExW(
-                    0,
+                    WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!("New note"),
-                    (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
                     20,
                     20,
                     120,
@@ -216,27 +220,25 @@ extern "system" fn main_wndproc(
                     // The hmenu parameter doubles as the CHILD CONTROL ID
                     // for WS_CHILD windows — smuggled in as a fake HMENU.
                     Some(IDC_NEW_NOTE as *mut _), // child id
-                    Some(instance),
+                    Some(instance.into()),
                     None,
-                );
+                ).expect("CreateWindowExW failed");
                 // The default control font is a bitmap relic; give the
                 // button the standard GUI font (the ch08 mini apps do
                 // this everywhere).
                 _ = SendMessageW(
                     button,
-                    WM_SETFONT as u32,
-                    GetStockObject(DEFAULT_GUI_FONT) as usize,
-                    1, // redraw
+                    WM_SETFONT,Some(WPARAM(GetStockObject(DEFAULT_GUI_FONT).0 as usize)),Some(LPARAM(1)), // redraw
                 );
-                0
+                LRESULT(0)
             }
             WM_COMMAND => {
                 // wparam low word = control id, high word = notification.
-                if (wparam & 0xffff) as i32 == IDC_NEW_NOTE
-                    && ((wparam >> 16) & 0xffff) as i32 == BN_CLICKED
+                if (wparam.0 & 0xffff) as i32 == IDC_NEW_NOTE
+                    && ((wparam.0 >> 16) & 0xffff) as i32 == BN_CLICKED
                 {
                     let Some(state) = main_state_of(hwnd) else {
-                        return 0;
+                        return LRESULT(0);
                     };
                     let id = state.next_note_id;
                     state.next_note_id += 1;
@@ -245,14 +247,14 @@ extern "system" fn main_wndproc(
                     LIVE_NOTES.fetch_add(1, Ordering::Relaxed);
                     update_main_title(hwnd);
                 }
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 // Owned windows die with their owner automatically, so we
                 // never touch the notes from here; and only the main
                 // window ends the message loop.
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             WM_NCDESTROY => {
                 // Teardown mirror of WM_NCCREATE (e65): exactly one
@@ -269,16 +271,16 @@ extern "system" fn main_wndproc(
     }
 }
 
-extern "system" fn note_wndproc(
+unsafe extern "system" fn note_wndproc(
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
@@ -289,9 +291,9 @@ extern "system" fn note_wndproc(
                 if let Some(state) = note_state_of(hwnd) {
                     let mut rect = RECT::default();
                     _ = GetClientRect(hwnd, &mut rect);
-                    _ = FillRect(wparam as HDC, &rect, state.brush);
+                    _ = FillRect(HDC(wparam.0 as _), &rect, state.brush);
                 }
-                1
+                LRESULT(1)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -306,18 +308,17 @@ extern "system" fn note_wndproc(
                         "Note #{}\n\nDrag me. Close the\nowner and I go too.",
                         state.id
                     );
-                    let wide = to_wide(&text);
+                    let mut wide = to_wide(&text);
                     _ = SetBkMode(hdc, TRANSPARENT);
+                    let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        hdc,&mut wide[..wide_len],
                         &mut rect,
-                        (DT_LEFT | DT_TOP | DT_WORDBREAK) as u32,
+                        DT_LEFT | DT_TOP | DT_WORDBREAK,
                     );
                 }
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_LBUTTONDBLCLK => {
                 // Cycle the color: swap the brush, then repaint. The old
@@ -327,10 +328,10 @@ extern "system" fn note_wndproc(
                     state.color = (state.color + 1) % NOTE_COLORS.len();
                     let old = state.brush;
                     state.brush = CreateSolidBrush(NOTE_COLORS[state.color]);
-                    _ = DeleteObject(old as HGDIOBJ);
+                    _ = DeleteObject(old.into());
                     _ = InvalidateRect(Some(hwnd), None, true);
                 }
-                0
+                LRESULT(0)
             }
             WM_NCDESTROY => {
                 // The note is going away — the user closed it, OR the
@@ -345,11 +346,11 @@ extern "system" fn note_wndproc(
                 if !ptr.is_null() {
                     SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
                     let boxed = Box::from_raw(ptr);
-                    _ = DeleteObject(boxed.brush as HGDIOBJ);
+                    _ = DeleteObject(boxed.brush.into());
                     drop(boxed);
                 }
                 LIVE_NOTES.fetch_sub(1, Ordering::Relaxed);
-                if !owner.is_null() {
+                if !owner.is_invalid() {
                     update_main_title(owner);
                 }
                 DefWindowProcW(hwnd, message, wparam, lparam)

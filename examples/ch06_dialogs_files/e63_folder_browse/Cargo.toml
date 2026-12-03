@@ -13,4 +13,12 @@ workspace = true
 # in "shlobj_core" (not shellapi, where you'd expect them from the C
 # headers), and CoTaskMemFree — used to free the returned pidl — is in
 # "combaseapi".
-features = ["winuser", "libloaderapi", "shlobj_core", "combaseapi"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+]

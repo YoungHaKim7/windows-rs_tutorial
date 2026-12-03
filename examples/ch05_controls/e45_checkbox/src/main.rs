@@ -5,7 +5,7 @@
 //!   is `BS_AUTOCHECKBOX` — same `w!("BUTTON")` class as e41, different `BS_`
 //! * The "AUTO" in BS_AUTOCHECKBOX: the control flips its own check mark
 //!   when clicked; you only *observe* via `WM_COMMAND` / `BN_CLICKED`
-//! * Reading the state: `SendMessageW(hwnd_check, BM_GETCHECK, 0, 0)`
+//! * Reading the state: `SendMessageW(hwnd_check, BM_GETCHECK,None,None)`
 //!   returns `BST_CHECKED` / `BST_UNCHECKED`
 //! * `WM_TIMER` + `SetTimer` / `KillTimer`: tick-tock without a thread
 //!
@@ -14,7 +14,15 @@
 //!
 //! Run: `cargo run -p e45_checkbox`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*,
+    Win32::UI::Controls::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDC_SHOW_CLOCK: i32 = 1001;
 const TIMER_CLOCK: usize = 1; // timer id — you pick it
@@ -27,35 +35,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e45_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e45_class"),
             w!("e45 · Checkbox — tick 'Show clock'"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             460,
             160,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -66,20 +72,19 @@ fn main() {
         // means "draw a box, toggle it yourself when clicked" (the non-auto
         // BS_CHECKBOX makes YOU send BM_SETCHECK — almost never what you want).
         let hwnd_check = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Show clock"),
-            (WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_AUTOCHECKBOX as u32),
             20,
             20,
             200,
             24,
             Some(hwnd),
-            Some(IDC_SHOW_CLOCK as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_SHOW_CLOCK as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd_check.is_null());
+        ).expect("CreateWindowExW failed");
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_check = hwnd_check;
@@ -100,21 +105,21 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
-                if notification == BN_CLICKED as u32 && control_id == IDC_SHOW_CLOCK as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
+                if notification == BN_CLICKED && control_id == IDC_SHOW_CLOCK as u32 {
                     // The control has ALREADY flipped its box (auto style).
                     // We could trust that and keep a bool — but the honest
                     // way is to ask the control, because it owns the truth:
-                    let checked = SendMessageW(state.hwnd_check, BM_GETCHECK as u32, 0, 0) as i32;
+                    let checked = SendMessageW(state.hwnd_check, BM_GETCHECK,None,None).0 as i32;
 
                     if checked == BST_CHECKED && !state.clock_on {
                         // One timer, ticking once per second. WM_TIMER is a
@@ -129,11 +134,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         _ = SetWindowTextW(hwnd, w!("e45 · Checkbox — tick 'Show clock'"));
                     }
                 }
-                0
+                LRESULT(0)
             }
             WM_TIMER => {
                 // wparam's low word is the timer id we chose in SetTimer.
-                if wparam == TIMER_CLOCK {
+                if wparam.0 == TIMER_CLOCK {
                     // GetLocalTime fills a SYSTEMTIME by value — no UTC
                     // conversion, exactly what a wall clock wants.
                     let mut now = SYSTEMTIME::default();
@@ -146,7 +151,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         )),
                     );
                 }
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 // Timers die with the window, but being explicit is free and
@@ -160,7 +165,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

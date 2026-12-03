@@ -16,7 +16,13 @@
 //!
 //! Run: `cargo run -p e47_combobox`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Control id of the combobox (WM_COMMAND's LOWORD).
 const IDC_COMBO: i32 = 1001;
@@ -39,35 +45,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e47_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e47_class"),
             w!("e47 · Combobox — pick a color"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             420,
             360,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -79,31 +83,30 @@ fn main() {
         // one line tall, no matter what you pass. That surprises everyone
         // exactly once.
         let combo = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("COMBOBOX"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | CBS_DROPDOWNLIST as u32),
             20,
             20,
             200,
             160,
             Some(hwnd),
-            Some(IDC_COMBO as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_COMBO as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!combo.is_null());
+        ).expect("CreateWindowExW failed");
 
         // Populate the list. There is no combo_add_string() function — you
         // message the control. lparam = pointer to a null-terminated wide
         // string, so each entry needs a Vec<u16> that outlives the call.
         for (name, _) in COLORS {
             let wide = to_wide(name);
-            SendMessageW(combo, CB_ADDSTRING as u32, 0, wide.as_ptr() as LPARAM);
+            SendMessageW(combo, CB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
         }
         // Preselect the first entry (CB_SETCURSEL's lparam is the index).
         // Doing it here means no CBN_SELCHANGE fires — we set State directly.
-        SendMessageW(combo, CB_SETCURSEL as u32, 0, 0);
+        SendMessageW(combo, CB_SETCURSEL,None,None);
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -125,45 +128,44 @@ fn to_wide(value: &str) -> Vec<u16> {
 }
 
 const fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
 
-                if notification == CBN_SELCHANGE as u32 && control_id == IDC_COMBO as u32 {
+                if notification == CBN_SELCHANGE && control_id == IDC_COMBO as u32 {
                     // lparam of WM_COMMAND is the control's own HWND — handy
                     // here, since we never stored the combo in State.
-                    let combo = lparam as HWND;
+                    let combo = HWND(lparam.0 as _);
 
                     // Step 1: which index is selected? -1 = nothing selected.
-                    let index = SendMessageW(combo, CB_GETCURSEL as u32, 0, 0) as i32;
-                    if index < 0 {
-                        return 0;
+                    let index = SendMessageW(combo, CB_GETCURSEL,None,None).0 as i32;
+                    if index < LRESULT(0) {
+                        return LRESULT(0);
                     }
 
                     // Step 2: how long is that entry? (Characters, sans the
                     // null terminator.) The two-call dance again — allocate
                     // exactly, then fetch.
-                    let len = SendMessageW(combo, CB_GETLBTEXTLEN as u32, index as usize, 0) as i32;
+                    let len = SendMessageW(combo, CB_GETLBTEXTLEN,Some(WPARAM(index as usize)),None).0 as i32;
                     let mut buf = vec![0u16; len as usize + 1];
 
                     // Step 3: copy the list-box text of that entry into the
                     // buffer. SendMessage returns the copied length.
                     let copied = SendMessageW(
                         combo,
-                        CB_GETLBTEXT as u32,
-                        index as usize,
-                        buf.as_mut_ptr() as LPARAM,
-                    ) as i32;
+                        CB_GETLBTEXT,Some(WPARAM(index as usize)),Some(LPARAM(buf.as_mut_ptr() as isize)),
+                    ).0 as i32;
                     let name = String::from_utf16_lossy(&buf[..copied.max(0) as usize]);
 
                     state.selected = index as usize;
@@ -175,7 +177,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // it takes to show the new color.
                     _ = InvalidateRect(Some(hwnd), None, true);
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -194,7 +196,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 swatch.bottom -= 20;
                 let brush = CreateSolidBrush(COLORS[state.selected].1);
                 _ = FillRect(hdc, &swatch, brush);
-                _ = DeleteObject(brush as HGDIOBJ); // brushes are GDI objects
+                _ = DeleteObject(brush.into()); // brushes are GDI objects
 
                 let label = to_wide(&format!(
                     "{} — RGB 0x{:06X}",
@@ -204,14 +206,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = TextOutW(
                     hdc,
                     20,
-                    46,
-                    PCWSTR::from_raw(label.as_ptr()),
-                    label.len() as i32 - 1,
+                    46,&label[..label.len() - 1],
                 );
                 _ = SetBkMode(hdc, OPAQUE);
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -220,7 +220,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

@@ -28,7 +28,13 @@
 //! Run: `cargo run -p e90_screen_capture`
 
 use std::io::Write as _;
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 #[derive(Default)]
 struct State {
@@ -40,35 +46,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e90_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e90_class"),
             w!("e90 · Screen Capture — R = recapture, S = save .bmp"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             800,
             500,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -106,15 +110,15 @@ unsafe fn capture_screen(state: &mut State) {
         let mem = CreateCompatibleDC(Some(screen));
         // Compatible with the SCREEN dc — the classic e32 lesson.
         let hbmp = CreateCompatibleBitmap(screen, w, h);
-        let old = SelectObject(mem, hbmp as HGDIOBJ);
+        let old = SelectObject(mem, hbmp.into());
         // (0,0) is the primary monitor's top-left. Multi-monitor setups:
         // the virtual desktop is bigger, and starts at SM_XVIRTUALSCREEN.
         _ = BitBlt(mem, 0, 0, w, h, Some(screen), 0, 0, SRCCOPY);
         SelectObject(mem, old);
 
         // Swap the capture in, retiring (deleting) any previous one.
-        if !state.hbmp.is_null() {
-            _ = DeleteObject(state.hbmp as HGDIOBJ);
+        if !state.hbmp.is_invalid() {
+            _ = DeleteObject(state.hbmp.into());
         }
         state.hbmp = hbmp;
         state.size = (w, h);
@@ -132,7 +136,7 @@ unsafe fn save_capture(state: &State) -> std::io::Result<std::path::PathBuf> {
 
         let screen = GetDC(None);
         let mem = CreateCompatibleDC(Some(screen));
-        let old = SelectObject(mem, state.hbmp as HGDIOBJ);
+        let old = SelectObject(mem, state.hbmp.into());
 
         let mut bmi = BITMAPINFO::default();
         bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
@@ -140,7 +144,7 @@ unsafe fn save_capture(state: &State) -> std::io::Result<std::path::PathBuf> {
         bmi.bmiHeader.biHeight = h; // positive = bottom-up rows
         bmi.bmiHeader.biPlanes = 1;
         bmi.bmiHeader.biBitCount = 24; // 3 bytes/pixel, BGR, no palette
-        bmi.bmiHeader.biCompression = BI_RGB as u32;
+        bmi.bmiHeader.biCompression = BI_RGB.0;
 
         let stride = (w as usize * 3 + 3) & !3; // rows padded to 4 bytes
         let mut pixels = vec![0u8; stride * h as usize];
@@ -149,9 +153,9 @@ unsafe fn save_capture(state: &State) -> std::io::Result<std::path::PathBuf> {
             state.hbmp,
             0,
             h as u32,
-            Some(pixels.as_mut_ptr() as LPVOID),
+            Some(pixels.as_mut_ptr() as *const _),
             &mut bmi,
-            DIB_RGB_COLORS as u32,
+            DIB_RGB_COLORS,
         );
         debug_assert!(copied == h);
 
@@ -187,19 +191,19 @@ unsafe fn save_capture(state: &State) -> std::io::Result<std::path::PathBuf> {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_KEYDOWN => {
-                if wparam as i32 == 'R' as i32 {
+                if wparam.0 as i32 == 'R' as i32 {
                     capture_screen(state);
                     _ = InvalidateRect(Some(hwnd), None, true);
-                    0
-                } else if wparam as i32 == 'S' as i32 {
+                    LRESULT(0)
+                } else if wparam.0 as i32 == 'S' as i32 {
                     match save_capture(state) {
                         Ok(path) => {
                             _ = SetWindowTextW(
@@ -214,7 +218,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         }
                         Err(e) => println!("save failed: {e}"),
                     }
-                    0
+                    LRESULT(0)
                 } else {
                     DefWindowProcW(hwnd, message, wparam, lparam)
                 }
@@ -225,14 +229,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 let mut rc = RECT::default();
                 _ = GetClientRect(hwnd, &mut rc);
 
-                if !state.hbmp.is_null() {
+                if !state.hbmp.is_invalid() {
                     // Playback only: the cached bitmap goes into a scratch
                     // memory DC, then StretchBlt scales it to fit the
                     // client. (BitBlt would draw it 1:1 and clip — fine
                     // for same-size targets, useless for a 1920x1080
                     // snapshot in an 800x500 window.)
                     let mem = CreateCompatibleDC(Some(hdc));
-                    let old = SelectObject(mem, state.hbmp as HGDIOBJ);
+                    let old = SelectObject(mem, state.hbmp.into());
                     _ = StretchBlt(
                         hdc,
                         0,
@@ -255,17 +259,15 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = TextOutW(
                     hdc,
                     8,
-                    8,
-                    PCWSTR::from_raw(hint.as_ptr()),
-                    hint.len() as i32 - 1,
+                    8,&hint[..hint.len() - 1],
                 );
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
-                if !state.hbmp.is_null() {
-                    _ = DeleteObject(state.hbmp as HGDIOBJ);
+                if !state.hbmp.is_invalid() {
+                    _ = DeleteObject(state.hbmp.into());
                 }
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
                 if !ptr.is_null() {
@@ -273,7 +275,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

@@ -25,7 +25,16 @@
 //!
 //! Run: `cargo run -p e63_folder_browse`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::Com::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Shell::*,
+    Win32::UI::Shell::Common::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Main-window button that opens the browse dialog.
 const IDC_BROWSE: i32 = 1001;
@@ -37,54 +46,51 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e63_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e63_class"),
             w!("e63 · Folder Browse — pick a directory"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             520,
             280,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
         let browse = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Browse for folder..."),
-            (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
             20,
             20,
             160,
             32,
             Some(hwnd),
-            Some(IDC_BROWSE as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_BROWSE as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!browse.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -110,17 +116,17 @@ fn wide_to_string(buf: &[u16]) -> String {
     String::from_utf16_lossy(&buf[..end])
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
-                if notification == BN_CLICKED as u32 && control_id == IDC_BROWSE as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
+                if notification == BN_CLICKED && control_id == IDC_BROWSE as u32 {
                     // The dialog writes the chosen item's display name
                     // here (its label — not necessarily its path).
                     let mut name_buf = vec![0u16; MAX_PATH as usize];
@@ -130,7 +136,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         pidlRoot: std::ptr::null(), // desktop = the tree root
                         pszDisplayName: PWSTR(name_buf.as_mut_ptr()),
                         lpszTitle: w!("Pick a folder — the title bar will show it:"),
-                        ulFlags: BIF_RETURNONLYFSDIRS as u32,
+                        ulFlags: BIF_RETURNONLYFSDIRS,
                         ..Default::default() // no callback, no lParam
                     };
 
@@ -159,12 +165,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         }
                         // Free the pidl with the allocator that made it:
                         // CoTaskMemFree, always, for shell-allocated pidls.
-                        CoTaskMemFree(pidl as LPVOID);
+                        CoTaskMemFree(pidl as *const _);
                     } else {
                         _ = SetWindowTextW(hwnd, w!("e63 · canceled"));
                     }
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -178,13 +184,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = TextOutW(
                     hdc,
                     20,
-                    90,
-                    PCWSTR::from_raw(text.as_ptr()),
-                    text.len() as i32 - 1,
+                    90,&text[..text.len() - 1],
                 );
                 _ = SetBkMode(hdc, OPAQUE);
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -193,7 +197,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

@@ -23,7 +23,14 @@
 //!
 //! Run: `cargo run -p e28_scrollbars`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// The virtual document is far bigger than any window.
 const VIRT_W: i32 = 2000;
@@ -39,16 +46,15 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e28_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -58,20 +64,19 @@ fn main() {
         // WM_VSCROLL / WM_HSCROLL when clicked — the *meaning* of the
         // positions is entirely our business.
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e28_class"),
             w!("e28 · Scrollbars — drag a 2000×1400 canvas"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             700,
             480,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -92,7 +97,8 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -103,11 +109,11 @@ fn to_wide(value: &str) -> Vec<u16> {
 /// magic: the thumb size = nPage / (nMax - nMin + 1) of the track, and
 /// the farthest scrollable position becomes nMax - nPage + 1 (you can't
 /// scroll the document past its end).
-unsafe fn set_bar(hwnd: HWND, bar: i32, max: i32, page: i32, pos: i32) {
+unsafe fn set_bar(hwnd: HWND, bar: SCROLLBAR_CONSTANTS, max: i32, page: i32, pos: i32) {
     unsafe {
         let si = SCROLLINFO {
             cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
-            fMask: (SIF_RANGE | SIF_PAGE | SIF_POS) as u32, // which fields to use
+            fMask: SIF_RANGE | SIF_PAGE | SIF_POS, // which fields to use
             nMin: 0,
             nMax: max,
             nPage: page.max(1) as u32,
@@ -121,12 +127,12 @@ unsafe fn set_bar(hwnd: HWND, bar: i32, max: i32, page: i32, pos: i32) {
 /// The shared heart of WM_VSCROLL and WM_HSCROLL: decode the request
 /// code (LOWORD of wparam), compute a new position, scroll the pixels,
 /// update the bar. `bar` is SB_VERT or SB_HORZ.
-unsafe fn on_scroll(hwnd: HWND, bar: i32, code: i32) {
+unsafe fn on_scroll(hwnd: HWND, bar: SCROLLBAR_CONSTANTS, code: SCROLLBAR_COMMAND) {
     unsafe {
         // SIF_ALL = range + page + pos + trackpos in one query.
         let mut si = SCROLLINFO {
             cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
-            fMask: SIF_ALL as u32,
+            fMask: SIF_ALL,
             ..Default::default()
         };
         _ = GetScrollInfo(hwnd, bar, &mut si);
@@ -175,10 +181,10 @@ unsafe fn on_scroll(hwnd: HWND, bar: i32, code: i32) {
                 None,
                 None,
                 None,
-                (SW_INVALIDATE | SW_ERASE) as u32,
+                SW_INVALIDATE | SW_ERASE,
             );
             // Push the new thumb position to the bar itself.
-            si.fMask = SIF_POS as u32;
+            si.fMask = SIF_POS;
             si.nPos = new;
             _ = SetScrollInfo(hwnd, bar, &si, true);
             // Paint the exposed strip right now instead of waiting for the
@@ -188,33 +194,33 @@ unsafe fn on_scroll(hwnd: HWND, bar: i32, code: i32) {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_SIZE => {
                 // Client size changed → the page size changes → re-apply
                 // both bars, and clamp positions to the new maximum.
-                let w = (lparam & 0xffff) as i16 as i32;
-                let h = ((lparam >> 16) & 0xffff) as i16 as i32;
+                let w = (lparam.0 & 0xffff) as i16 as i32;
+                let h = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
                 state.xpos = state.xpos.clamp(0, (VIRT_W - w).max(0));
                 state.ypos = state.ypos.clamp(0, (VIRT_H - h).max(0));
                 set_bar(hwnd, SB_HORZ, VIRT_W - 1, w, state.xpos);
                 set_bar(hwnd, SB_VERT, VIRT_H - 1, h, state.ypos);
-                0
+                LRESULT(0)
             }
             WM_VSCROLL => {
-                on_scroll(hwnd, SB_VERT, (wparam & 0xffff) as i32);
+                on_scroll(hwnd, SB_VERT, SCROLLBAR_COMMAND((wparam.0 & 0xffff) as i32));
                 state.ypos = GetScrollPos(hwnd, SB_VERT);
-                0
+                LRESULT(0)
             }
             WM_HSCROLL => {
-                on_scroll(hwnd, SB_HORZ, (wparam & 0xffff) as i32);
+                on_scroll(hwnd, SB_HORZ, SCROLLBAR_COMMAND((wparam.0 & 0xffff) as i32));
                 state.xpos = GetScrollPos(hwnd, SB_HORZ);
-                0
+                LRESULT(0)
             }
             WM_MOUSEWHEEL => {
                 // The wheel talks in multiples of WHEEL_DELTA (120); many
@@ -222,14 +228,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // accumulate the signed value. Three grid cells per notch
                 // feels documenty. (Vertical only; Shift+wheel → horizontal
                 // is left to you — check GetKeyState(VK_SHIFT).)
-                let delta = ((wparam >> 16) & 0xffff) as u16 as i16;
+                let delta = ((wparam.0 >> 16) & 0xffff) as u16 as i16;
                 let code = if delta < 0 { SB_LINEDOWN } else { SB_LINEUP };
                 let notches = delta.unsigned_abs() as usize / WHEEL_DELTA as usize;
                 for _ in 0..notches.max(1) * 3 {
-                    on_scroll(hwnd, SB_VERT, code);
+                    on_scroll(hwnd, SB_VERT, SCROLLBAR_COMMAND(code));
                 }
                 state.ypos = GetScrollPos(hwnd, SB_VERT);
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -243,7 +249,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 let (ox, oy) = (-state.xpos, -state.ypos);
 
                 let pen = CreatePen(PS_SOLID, 1, rgb(0xC0, 0xC8, 0xD0));
-                let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+                let old_pen = SelectObject(hdc, pen.into());
 
                 // Checkerboard cells, tinted so movement is obvious.
                 for gy in 0..=(VIRT_H / CELL) {
@@ -267,7 +273,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 },
                                 brush,
                             );
-                            _ = DeleteObject(brush as HGDIOBJ);
+                            _ = DeleteObject(brush.into());
                         }
                     }
                 }
@@ -283,7 +289,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     _ = LineTo(hdc, ox + VIRT_W, y);
                 }
                 SelectObject(hdc, old_pen);
-                _ = DeleteObject(pen as HGDIOBJ);
+                _ = DeleteObject(pen.into());
 
                 // Cell labels — a few landmarks prove the coordinates.
                 _ = SetBkMode(hdc, TRANSPARENT);
@@ -294,27 +300,25 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         if x > -120 && y > -20 && x < rc.right && y < rc.bottom {
                             let label = format!("{},{}", gx, gy);
                             let wide = to_wide(&label);
-                            _ = TextOutW(hdc, x, y, PCWSTR::from_raw(wide.as_ptr()), -1);
+                            _ = TextOutW(hdc, x, y, &wide[..wide.len() - 1]);
                         }
                     }
                 }
                 // A "you are here" marker out in the far corner.
                 let brush = CreateSolidBrush(rgb(0xE0, 0x60, 0x30));
-                _ = SelectObject(hdc, brush as HGDIOBJ);
+                _ = SelectObject(hdc, brush.into());
                 _ = Ellipse(hdc, 1800 + ox, 1200 + oy, 1870 + ox, 1270 + oy);
                 _ = SelectObject(hdc, GetStockObject(BLACK_BRUSH));
-                _ = DeleteObject(brush as HGDIOBJ);
+                _ = DeleteObject(brush.into());
                 let wide = to_wide("corner marker @ (1800,1200)");
                 _ = TextOutW(
                     hdc,
                     1740 + ox,
-                    1290 + oy,
-                    PCWSTR::from_raw(wide.as_ptr()),
-                    -1,
+                    1290 + oy,&wide[..wide.len() - 1],
                 );
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -323,7 +327,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

@@ -20,7 +20,15 @@
 //!
 //! Run: `cargo run -p e77_notepad`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::Dialogs::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDC_EDIT: i32 = 1001;
 
@@ -39,16 +47,15 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e77_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -59,21 +66,20 @@ fn main() {
         }));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e77_class"),
             w!("e77 · Notepad"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             460,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -130,9 +136,9 @@ unsafe fn pick_path(owner: HWND, save: bool) -> Option<String> {
             nFilterIndex: 1,
             // Open forbids invented paths; Save asks before overwriting.
             Flags: if save {
-                (OFN_OVERWRITEPROMPT) as u32
+                OFN_OVERWRITEPROMPT
             } else {
-                (OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST) as u32
+                OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST
             },
             ..Default::default()
         };
@@ -155,13 +161,11 @@ unsafe fn pick_path(owner: HWND, save: bool) -> Option<String> {
 /// tutorial, and the simple one is honest about being O(n) once per save).
 unsafe fn get_edit_text(edit: HWND) -> String {
     unsafe {
-        let len = SendMessageW(edit, WM_GETTEXTLENGTH as u32, 0, 0) as usize;
+        let len = SendMessageW(edit, WM_GETTEXTLENGTH,None,None).0 as usize;
         let mut buf = vec![0u16; len + 1];
         SendMessageW(
             edit,
-            WM_GETTEXT as u32,
-            buf.len() as WPARAM,
-            buf.as_mut_ptr() as LPARAM,
+            WM_GETTEXT,Some(WPARAM(buf.len())),Some(LPARAM(buf.as_mut_ptr() as isize)),
         );
         wide_to_string(&buf)
     }
@@ -196,7 +200,7 @@ unsafe fn confirm_discard(hwnd: HWND) -> bool {
             Some(hwnd),
             w!("The text has changed.\n\nSave it first?"),
             w!("e77 Notepad"),
-            (MB_YESNOCANCEL | MB_ICONQUESTION) as u32,
+            MB_YESNOCANCEL | MB_ICONQUESTION,
         );
         match choice {
             IDYES => {
@@ -204,7 +208,7 @@ unsafe fn confirm_discard(hwnd: HWND) -> bool {
                 // action is off.
                 match pick_path(hwnd, true) {
                     Some(path) => {
-                        let edit = GetDlgItem(Some(hwnd), IDC_EDIT);
+                        let edit = GetDlgItem(Some(hwnd), IDC_EDIT).unwrap();
                         let _ = std::fs::write(&path, get_edit_text(edit));
                         if let Some(state) = state_of(hwnd) {
                             state.dirty = false;
@@ -222,98 +226,91 @@ unsafe fn confirm_discard(hwnd: HWND) -> bool {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let instance = (*cs).hInstance;
 
                 // The menu bar (e33 recap). MNEMONIC: the & marks the
                 // Alt-key letter; \t in items would add shortcut hints
                 // (none here — accelerators arrive with e82).
-                let bar = CreateMenu();
-                let file_menu = CreatePopupMenu();
-                _ = AppendMenuW(file_menu, MF_STRING as u32, IDM_NEW, w!("&New"));
-                _ = AppendMenuW(file_menu, MF_STRING as u32, IDM_OPEN, w!("&Open..."));
-                _ = AppendMenuW(file_menu, MF_STRING as u32, IDM_SAVE_AS, w!("Save &As..."));
-                _ = AppendMenuW(file_menu, MF_SEPARATOR as u32, 0, w!(""));
-                _ = AppendMenuW(file_menu, MF_STRING as u32, IDM_EXIT, w!("E&xit"));
-                _ = AppendMenuW(bar, MF_POPUP as u32, file_menu as usize, w!("&File"));
+                let bar = CreateMenu().expect("CreateMenu failed");
+                let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
+                _ = AppendMenuW(file_menu, MF_STRING, IDM_NEW, w!("&New"));
+                _ = AppendMenuW(file_menu, MF_STRING, IDM_OPEN, w!("&Open..."));
+                _ = AppendMenuW(file_menu, MF_STRING, IDM_SAVE_AS, w!("Save &As..."));
+                _ = AppendMenuW(file_menu, MF_SEPARATOR, 0, w!(""));
+                _ = AppendMenuW(file_menu, MF_STRING, IDM_EXIT, w!("E&xit"));
+                _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
 
-                let help_menu = CreatePopupMenu();
+                let help_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
                 _ = AppendMenuW(
                     help_menu,
-                    MF_STRING as u32,
+                    MF_STRING,
                     IDM_ABOUT,
                     w!("&About Notepad..."),
                 );
-                _ = AppendMenuW(bar, MF_POPUP as u32, help_menu as usize, w!("&Help"));
+                _ = AppendMenuW(bar, MF_POPUP,help_menu.0 as usize, w!("&Help"));
                 _ = SetMenu(hwnd, Some(bar));
 
                 // The whole "document": one EDIT. ES_WANTRETURN not needed
                 // (no dialog), but ES_AUTOHSCROLL + WS_HSCROLL give the
                 // long-line behavior people expect from Notepad.
                 let edit = CreateWindowExW(
-                    WS_EX_CLIENTEDGE as u32,
+                    WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!(""),
-                    (WS_CHILD
-                        | WS_VISIBLE
-                        | WS_VSCROLL
-                        | WS_HSCROLL
-                        | ES_MULTILINE
-                        | ES_AUTOVSCROLL
-                        | ES_AUTOHSCROLL) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_VSCROLL.0 | WS_HSCROLL.0 | ES_MULTILINE as u32 | ES_AUTOVSCROLL as u32 | ES_AUTOHSCROLL as u32),
                     0,
                     0,
                     0,
                     0, // WM_SIZE below owns the geometry
                     Some(hwnd),
-                    Some(IDC_EDIT as usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_EDIT as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!edit.is_null());
+                ).expect("CreateWindowExW failed");
 
                 let mut rc = RECT::default();
                 _ = GetClientRect(hwnd, &mut rc);
                 _ = MoveWindow(edit, 0, 0, rc.right, rc.bottom, true);
                 _ = SetFocus(Some(edit));
-                0
+                LRESULT(0)
             }
 
             WM_SIZE => {
-                let edit = GetDlgItem(Some(hwnd), IDC_EDIT);
-                if !edit.is_null() {
-                    let w = (lparam & 0xffff) as i16 as i32;
-                    let h = ((lparam >> 16) & 0xffff) as i16 as i32;
+                let edit = GetDlgItem(Some(hwnd), IDC_EDIT).unwrap();
+                if !edit.is_invalid() {
+                    let w = (lparam.0 & 0xffff) as i16 as i32;
+                    let h = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
                     _ = MoveWindow(edit, 0, 0, w, h, true);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let id = wparam & 0xffff;
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let id = wparam.0 & 0xffff;
 
                 // EN_CHANGE: the EDIT text changed under the user (and
                 // under us: SetWindowTextW triggers it too — note how
                 // load/open below clears the flag AFTER setting text).
-                if notification == EN_CHANGE as u32 && id == IDC_EDIT as usize {
+                if notification == EN_CHANGE && id == IDC_EDIT as usize {
                     if let Some(state) = state_of(hwnd)
                         && !state.dirty
                     {
                         state.dirty = true;
                         update_title(hwnd);
                     }
-                    return 0;
+                    return LRESULT(0);
                 }
 
                 match id {
@@ -324,7 +321,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         // borrow, THEN ask.
                         let dirty_now = state_of(hwnd).map(|s| s.dirty).unwrap_or(false);
                         if !dirty_now || confirm_discard(hwnd) {
-                            let edit = GetDlgItem(Some(hwnd), IDC_EDIT);
+                            let edit = GetDlgItem(Some(hwnd), IDC_EDIT).unwrap();
                             set_edit_text(edit, "");
                             if let Some(state) = state_of(hwnd) {
                                 state.dirty = false;
@@ -332,7 +329,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             }
                             update_title(hwnd);
                         }
-                        0
+                        LRESULT(0)
                     }
 
                     IDM_OPEN => {
@@ -343,7 +340,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             match std::fs::read(&path) {
                                 Ok(bytes) => {
                                     let text = String::from_utf8_lossy(&bytes).into_owned();
-                                    let edit = GetDlgItem(Some(hwnd), IDC_EDIT);
+                                    let edit = GetDlgItem(Some(hwnd), IDC_EDIT).unwrap();
                                     set_edit_text(edit, &text);
                                     if let Some(state) = state_of(hwnd) {
                                         state.dirty = false;
@@ -356,17 +353,17 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                         Some(hwnd),
                                         &HSTRING::from(format!("Could not read the file:\n{err}")),
                                         w!("e77 Notepad"),
-                                        (MB_OK | MB_ICONERROR) as u32,
+                                        MB_OK | MB_ICONERROR,
                                     );
                                 }
                             }
                         }
-                        0
+                        LRESULT(0)
                     }
 
                     IDM_SAVE_AS => {
                         if let Some(path) = pick_path(hwnd, true) {
-                            let edit = GetDlgItem(Some(hwnd), IDC_EDIT);
+                            let edit = GetDlgItem(Some(hwnd), IDC_EDIT).unwrap();
                             match std::fs::write(&path, get_edit_text(edit)) {
                                 Ok(()) => {
                                     if let Some(state) = state_of(hwnd) {
@@ -380,19 +377,19 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                         Some(hwnd),
                                         &HSTRING::from(format!("Could not write the file:\n{err}")),
                                         w!("e77 Notepad"),
-                                        (MB_OK | MB_ICONERROR) as u32,
+                                        MB_OK | MB_ICONERROR,
                                     );
                                 }
                             }
                         }
-                        0
+                        LRESULT(0)
                     }
 
                     IDM_EXIT => {
                         // Route through WM_CLOSE so the [X] box and the
                         // menu share the one confirm gate below.
-                        _ = PostMessageW(Some(hwnd), WM_CLOSE as u32, 0, 0);
-                        0
+                        _ = PostMessageW(Some(hwnd), WM_CLOSE,WPARAM(0),LPARAM(0));
+                        LRESULT(0)
                     }
 
                     IDM_ABOUT => {
@@ -403,9 +400,9 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 and the two comdlg32 pickers — chapters 4-6\n\
                                 cashed in as a real (tiny) application."),
                             w!("About e77 Notepad"),
-                            (MB_OK | MB_ICONINFORMATION) as u32,
+                            MB_OK | MB_ICONINFORMATION,
                         );
-                        0
+                        LRESULT(0)
                     }
 
                     _ => DefWindowProcW(hwnd, message, wparam, lparam),
@@ -419,7 +416,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 if !dirty || confirm_discard(hwnd) {
                     _ = DestroyWindow(hwnd);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -433,7 +430,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

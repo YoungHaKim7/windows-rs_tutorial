@@ -31,10 +31,17 @@
 //!
 //! Run: `cargo run -p e71_tray_icon`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Shell::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Our private callback message (WM_APP range = reserved for the app).
-const WM_APP_TRAY: i32 = WM_APP + 1;
+const WM_APP_TRAY: u32 = WM_APP + 1;
 
 /// The icon id: only needed if you ever add several icons at once.
 const TRAY_ID: u32 = 1;
@@ -52,16 +59,15 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e71_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -69,21 +75,20 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e71_class"),
             w!("e71 · Tray Icon — minimize me, then use the tray"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             300,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -136,7 +141,7 @@ unsafe fn shell_notify(
             uID: TRAY_ID,                         // our id among this window's icons
             uFlags: flags,                        // which members of this struct are meaningful
             uCallbackMessage: WM_APP_TRAY as u32, // mouse events arrive as this
-            hIcon: LoadIconW(None, PCWSTR(IDI_APPLICATION.0.cast())),
+            hIcon: LoadIconW(None, IDI_APPLICATION).expect("LoadIconW failed"),
             ..Default::default()
         };
 
@@ -148,18 +153,18 @@ unsafe fn shell_notify(
             copy_into_fixed(&mut nid.szInfo, body);
             // dwInfoFlags = NIIF_INFO would pick the info glyph; the
             // default (no flag) already shows the standard balloon icon.
-            nid.dwInfoFlags = 0;
+            nid.dwInfoFlags = NIIF_NONE;
         }
 
         _ = Shell_NotifyIconW(verb, &mut nid);
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
@@ -168,28 +173,28 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // Install the tray icon: message-callback + icon + tooltip.
                 shell_notify(
                     hwnd,
-                    NIM_ADD as u32,
-                    (NIF_MESSAGE | NIF_ICON | NIF_TIP) as u32,
+                    NIM_ADD,
+                    NIF_MESSAGE | NIF_ICON | NIF_TIP,
                     Some("e71 tray icon (right-click me)"),
                     None,
                 );
-                0
+                LRESULT(0)
             }
 
             // Minimizing hides the window instead — the tray icon is now
             // the only way back. (Real apps do this behind a setting.)
             WM_SIZE => {
-                if wparam as i32 == SIZE_MINIMIZED {
+                if wparam.0 as i32 == SIZE_MINIMIZED {
                     _ = ShowWindow(hwnd, SW_HIDE);
                 }
-                0
+                LRESULT(0)
             }
 
             // ---- Mouse activity on the tray icon -------------------------
             // Contract: wparam = icon id, lparam = the mouse message that
             // happened over the icon (as the LOWORD).
             WM_APP_TRAY => {
-                let mouse_msg = (lparam & 0xffff) as i32;
+                let mouse_msg = (lparam.0 & 0xffff) as i32;
                 match mouse_msg {
                     // Left click → restore. The quirk: a tray click does
                     // NOT make you the foreground window, so the restored
@@ -198,7 +203,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     WM_LBUTTONUP => {
                         _ = SetForegroundWindow(hwnd);
                         _ = ShowWindow(hwnd, SW_RESTORE);
-                        0
+                        LRESULT(0)
                     }
 
                     // Right click → context menu at the cursor. Same focus
@@ -209,11 +214,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     WM_RBUTTONUP => {
                         _ = SetForegroundWindow(hwnd);
 
-                        let menu = CreatePopupMenu();
-                        _ = AppendMenuW(menu, MF_STRING as u32, IDM_BALLOON, w!("Show a &balloon"));
-                        _ = AppendMenuW(menu, MF_STRING as u32, IDM_RESTORE, w!("&Restore"));
-                        _ = AppendMenuW(menu, MF_SEPARATOR as u32, 0, w!(""));
-                        _ = AppendMenuW(menu, MF_STRING as u32, IDM_EXIT, w!("E&xit"));
+                        let menu = CreatePopupMenu().expect("CreatePopupMenu failed");
+                        _ = AppendMenuW(menu, MF_STRING, IDM_BALLOON, w!("Show a &balloon"));
+                        _ = AppendMenuW(menu, MF_STRING, IDM_RESTORE, w!("&Restore"));
+                        _ = AppendMenuW(menu, MF_SEPARATOR, 0, w!(""));
+                        _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, w!("E&xit"));
 
                         let mut pt = POINT::default();
                         _ = GetCursorPos(&mut pt);
@@ -224,7 +229,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         // the tray convention.
                         let picked = TrackPopupMenu(
                             menu,
-                            (TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN) as u32,
+                            TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN,
                             pt.x,
                             pt.y,
                             None,
@@ -236,7 +241,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         // Quirk part 2: the WM_NULL lets the menu finish
                         // its bookkeeping so the outside-click dismissal
                         // works even though focus instantly moves on.
-                        _ = PostMessageW(Some(hwnd), WM_NULL as u32, 0, 0);
+                        _ = PostMessageW(Some(hwnd), WM_NULL,WPARAM(0),LPARAM(0));
 
                         match picked as usize {
                             IDM_BALLOON => {
@@ -251,8 +256,8 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 // icon's passive tooltip for its lifetime.
                                 shell_notify(
                                     hwnd,
-                                    NIM_MODIFY as u32,
-                                    NIF_INFO as u32,
+                                    NIM_MODIFY,
+                                    NIF_INFO,
                                     None,
                                     Some((
                                         "e71 says hi",
@@ -271,9 +276,9 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         }
 
                         _ = DestroyMenu(menu);
-                        0
+                        LRESULT(0)
                     }
-                    _ => 0, // moves, double-clicks... not used here
+                    _ => LRESULT(0), // moves, double-clicks... not used here
                 }
             }
 
@@ -283,20 +288,19 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 let mut rc = RECT::default();
                 _ = GetClientRect(hwnd, &mut rc);
                 _ = SetBkMode(hdc, TRANSPARENT);
-                let wide = to_wide(
+                let mut wide = to_wide(
                     "1. Minimize this window — it hides instead.\n\
                      2. Left-click the tray icon: restore (note SetForegroundWindow).\n\
                      3. Right-click it: menu with a balloon, restore, exit.",
                 );
+                let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,
-                    PCWSTR::from_raw(wide.as_ptr()),
-                    -1,
+                    hdc,&mut wide[..wide_len],
                     &mut rc,
-                    (DT_CENTER | DT_VCENTER | DT_WORDBREAK) as u32,
+                    DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                 );
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -312,9 +316,9 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // Remove the icon BEFORE the window dies. If you skip this,
                 // a ghost icon lingers in the tray: Windows only reaps it
                 // when the next hover exposes the dead callback target.
-                shell_notify(hwnd, NIM_DELETE as u32, 0, None, None);
+                shell_notify(hwnd, NIM_DELETE, 0, None, None);
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

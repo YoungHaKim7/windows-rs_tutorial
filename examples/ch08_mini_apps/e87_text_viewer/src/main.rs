@@ -25,7 +25,16 @@
 //!
 //! Run: `cargo run -p e87_text_viewer`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::Controls::Dialogs::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDM_OPEN: usize = 4001;
 const IDM_EXIT: usize = 4002;
@@ -51,16 +60,15 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e87_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -68,21 +76,20 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e87_class"),
             w!("e87 · Text Viewer — open a file, then Search → Find"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_VSCROLL) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_VSCROLL,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             720,
             520,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -92,7 +99,7 @@ fn main() {
             // crack at messages (Tab, Enter→IDOK, Esc→IDCANCEL...).
             let dialog_open = {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
-                !ptr.is_null() && !(*ptr).hwnd_find.is_null()
+                !ptr.is_null() && !(*ptr).hwnd_find.is_invalid()
             };
             if dialog_open && IsDialogMessageW(find_dialog_of(hwnd), &mut message).0 != 0 {
                 continue;
@@ -108,7 +115,7 @@ unsafe fn find_dialog_of(hwnd: HWND) -> HWND {
     unsafe {
         let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
         if ptr.is_null() {
-            std::ptr::null_mut()
+            HWND(std::ptr::null_mut())
         } else {
             (*ptr).hwnd_find
         }
@@ -144,7 +151,7 @@ unsafe fn update_scrollbar(hwnd: HWND) {
         };
         let si = SCROLLINFO {
             cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
-            fMask: (SIF_RANGE | SIF_PAGE | SIF_POS) as u32,
+            fMask: SIF_RANGE | SIF_PAGE | SIF_POS,
             nMin: 0,
             nMax: state.lines.len().max(1) as i32 - 1,
             nPage: page as u32,
@@ -253,8 +260,8 @@ impl TemplateBuilder {
             self.word(0);
         }
     }
-    fn as_lpcdlgtemplate(&self) -> LPCDLGTEMPLATEW {
-        unsafe { self.words.as_ptr().add(self.start) as LPCDLGTEMPLATEW }
+    fn as_lpcdlgtemplate(&self) -> *const DLGTEMPLATE {
+        unsafe { self.words.as_ptr().add(self.start) as *const DLGTEMPLATE }
     }
 }
 
@@ -263,7 +270,7 @@ fn build_find_template() -> TemplateBuilder {
     let mut t = TemplateBuilder::new();
 
     // DLGTEMPLATE header.
-    t.dword(WS_POPUP | (WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER) as u32);
+    t.dword(WS_POPUP.0 | WS_CAPTION.0 | WS_SYSMENU.0 | DS_MODALFRAME as u32 | DS_CENTER as u32);
     t.dword(0);
     t.word(3); // three items: EDIT + two buttons
     t.i16s(&[0, 0, 190, 64]); // dialog units
@@ -273,7 +280,7 @@ fn build_find_template() -> TemplateBuilder {
 
     // Item 1: the EDIT (class atom 0x0081).
     t.align_dword();
-    t.dword((WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER) as u32);
+    t.dword(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | WS_BORDER.0);
     t.dword(0);
     t.i16s(&[10, 12, 170, 12]);
     t.word(IDC_FIND_EDIT as u16);
@@ -284,10 +291,10 @@ fn build_find_template() -> TemplateBuilder {
 
     // Item 2: Find next = IDOK (Enter triggers it too).
     t.align_dword();
-    t.dword((WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON) as u32);
+    t.dword(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_DEFPUSHBUTTON as u32);
     t.dword(0);
     t.i16s(&[10, 34, 80, 14]);
-    t.word(IDOK as u16);
+    t.word(IDOK.0 as u16);
     t.word(0xFFFF);
     t.word(0x0080); // BUTTON
     t.string("Find next");
@@ -295,10 +302,10 @@ fn build_find_template() -> TemplateBuilder {
 
     // Item 3: Close = IDCANCEL (Esc).
     t.align_dword();
-    t.dword((WS_CHILD | WS_VISIBLE | WS_TABSTOP) as u32);
+    t.dword(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0);
     t.dword(0);
     t.i16s(&[100, 34, 80, 14]);
-    t.word(IDCANCEL as u16);
+    t.word(IDCANCEL.0 as u16);
     t.word(0xFFFF);
     t.word(0x0080);
     t.string("Close");
@@ -307,34 +314,34 @@ fn build_find_template() -> TemplateBuilder {
     t
 }
 
-extern "system" fn find_dlgproc(
+unsafe extern "system" fn find_dlgproc(
     hdlg: HWND,
     message: u32,
     wparam: WPARAM,
     _lparam: LPARAM,
-) -> INT_PTR {
+) -> isize {
     unsafe {
-        match message as i32 {
+        match message {
             WM_INITDIALOG => {
                 // Seed the edit with the previous query, if any.
-                if let Some(state) = state_of(GetParent(hdlg))
+                if let Some(state) = state_of(GetParent(hdlg).unwrap())
                     && !state.query.is_empty()
                 {
-                    let edit = GetDlgItem(Some(hdlg), IDC_FIND_EDIT);
+                    let edit = GetDlgItem(Some(hdlg), IDC_FIND_EDIT).unwrap();
                     _ = SetWindowTextW(edit, &HSTRING::from(state.query.clone()));
                 }
                 1 // "set focus yourself"
             }
             WM_COMMAND => {
-                match (wparam & 0xffff) as u32 as i32 {
-                    IDOK => {
+                match (wparam.0 & 0xffff) as u32 {
+                    id if id == IDOK.0 as u32 => {
                         // Read the edit, push the query into the OWNER's
                         // state (e56's cross-window pattern), recompute,
                         // jump. The owner is GetParent(hdlg).
-                        let owner = GetParent(hdlg);
+                        let owner = GetParent(hdlg).unwrap();
                         let mut buf = [0u16; 128];
                         let got =
-                            GetDlgItemTextW(hdlg, IDC_FIND_EDIT, PWSTR(buf.as_mut_ptr()), 128);
+                            GetDlgItemTextW(hdlg, IDC_FIND_EDIT,&mut buf);
                         let query = wide_to_string(&buf[..got as usize]);
                         if let Some(state) = state_of(owner) {
                             state.query = query;
@@ -343,7 +350,7 @@ extern "system" fn find_dlgproc(
                         goto_next_match(owner);
                         1
                     }
-                    IDCANCEL => {
+                    id if id == IDCANCEL.0 as u32 => {
                         _ = DestroyWindow(hdlg);
                         1
                     }
@@ -357,9 +364,9 @@ extern "system" fn find_dlgproc(
             WM_DESTROY => {
                 // Modeless = DestroyWindow, and clear the pump's flag
                 // (the HWND lives in the OWNER's state).
-                let owner = GetParent(hdlg);
+                let owner = GetParent(hdlg).unwrap();
                 if let Some(state) = state_of(owner) {
-                    state.hwnd_find = std::ptr::null_mut();
+                    state.hwnd_find = HWND(std::ptr::null_mut());
                 }
                 0
             }
@@ -368,30 +375,30 @@ extern "system" fn find_dlgproc(
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
-                let bar = CreateMenu();
-                let file_menu = CreatePopupMenu();
-                _ = AppendMenuW(file_menu, MF_STRING as u32, IDM_OPEN, w!("&Open..."));
-                _ = AppendMenuW(file_menu, MF_SEPARATOR as u32, 0, w!(""));
-                _ = AppendMenuW(file_menu, MF_STRING as u32, IDM_EXIT, w!("E&xit"));
-                _ = AppendMenuW(bar, MF_POPUP as u32, file_menu as usize, w!("&File"));
-                let search_menu = CreatePopupMenu();
+                let bar = CreateMenu().expect("CreateMenu failed");
+                let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
+                _ = AppendMenuW(file_menu, MF_STRING, IDM_OPEN, w!("&Open..."));
+                _ = AppendMenuW(file_menu, MF_SEPARATOR, 0, w!(""));
+                _ = AppendMenuW(file_menu, MF_STRING, IDM_EXIT, w!("E&xit"));
+                _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
+                let search_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
                 _ = AppendMenuW(
                     search_menu,
-                    MF_STRING as u32,
+                    MF_STRING,
                     IDM_FIND,
                     w!("&Find...\tF3-ready"),
                 );
-                _ = AppendMenuW(bar, MF_POPUP as u32, search_menu as usize, w!("&Search"));
+                _ = AppendMenuW(bar, MF_POPUP,search_menu.0 as usize, w!("&Search"));
                 _ = SetMenu(hwnd, Some(bar));
 
                 // Opening words so the viewer is never blank.
@@ -406,26 +413,26 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     ];
                 }
                 update_scrollbar(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_SIZE => {
                 update_scrollbar(hwnd);
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
 
             WM_VSCROLL => {
                 // e28 condensed: compute new top, clamp, apply, repaint.
                 let mut si = SCROLLINFO {
                     cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
-                    fMask: SIF_ALL as u32,
+                    fMask: SIF_ALL,
                     ..Default::default()
                 };
                 _ = GetScrollInfo(hwnd, SB_VERT, &mut si);
                 let old = si.nPos;
                 let max_pos = (si.nMax - si.nPage as i32 + 1).max(si.nMin);
-                let new = match (wparam & 0xffff) as i32 {
+                let new = match SCROLLBAR_COMMAND((wparam.0 & 0xffff) as i32) {
                     SB_LINEUP => old - 1,
                     SB_LINEDOWN => old + 1,
                     SB_PAGEUP => old - si.nPage as i32,
@@ -443,31 +450,31 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     _ = SetScrollPos(hwnd, SB_VERT, new, true);
                     _ = InvalidateRect(Some(hwnd), None, true);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_MOUSEWHEEL => {
                 // Three lines per notch, reusing the scroll arm above.
-                let delta = ((wparam >> 16) & 0xffff) as u16 as i16;
+                let delta = ((wparam.0 >> 16) & 0xffff) as u16 as i16;
                 let code = if delta < 0 { SB_LINEDOWN } else { SB_LINEUP };
                 for _ in 0..3 {
-                    _ = SendMessageW(hwnd, WM_VSCROLL as u32, code as WPARAM, 0);
+                    _ = SendMessageW(hwnd, WM_VSCROLL,Some(WPARAM(code)),None);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_KEYDOWN => {
                 // F3 = next match, no dialog needed.
-                if wparam as i32 == VK_F3 {
+                if wparam.0 as u16 == VK_F3.0 {
                     goto_next_match(hwnd);
-                    0
+                    LRESULT(0)
                 } else {
                     DefWindowProcW(hwnd, message, wparam, lparam)
                 }
             }
 
             WM_COMMAND => {
-                let id = wparam & 0xffff;
+                let id = wparam.0 & 0xffff;
                 match id {
                     IDM_OPEN => {
                         // e59 picker, condensed.
@@ -490,7 +497,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             lpstrFile: PWSTR(file_buf.as_mut_ptr()),
                             nMaxFile: file_buf.len() as u32,
                             nFilterIndex: 1,
-                            Flags: (OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST) as u32,
+                            Flags: OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST,
                             ..Default::default()
                         };
                         if GetOpenFileNameW(&mut ofn).0 != 0 {
@@ -516,39 +523,39 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                         Some(hwnd),
                                         &HSTRING::from(format!("Could not read:\n{err}")),
                                         w!("e87"),
-                                        (MB_OK | MB_ICONERROR) as u32,
+                                        MB_OK | MB_ICONERROR,
                                     );
                                 }
                             }
                         }
-                        0
+                        LRESULT(0)
                     }
 
                     IDM_FIND => {
                         // Only one instance at a time.
                         let already_open = state_of(hwnd)
-                            .map(|s| !s.hwnd_find.is_null())
+                            .map(|s| !s.hwnd_find.is_invalid())
                             .unwrap_or(false);
                         if !already_open {
                             let template = build_find_template();
                             let hdlg = CreateDialogIndirectParamW(
-                                Some(GetModuleHandleW(PCWSTR::null())),
+                                Some(GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed").into()),
                                 template.as_lpcdlgtemplate(),
                                 Some(hwnd),
                                 Some(find_dlgproc),
                                 0,
-                            );
+                            ).expect("CreateDialogIndirectParamW failed");
                             if let Some(state) = state_of(hwnd) {
                                 state.hwnd_find = hdlg;
                             }
                             _ = ShowWindow(hdlg, SW_SHOW);
                         }
-                        0
+                        LRESULT(0)
                     }
 
                     IDM_EXIT => {
                         _ = DestroyWindow(hwnd);
-                        0
+                        LRESULT(0)
                     }
 
                     _ => DefWindowProcW(hwnd, message, wparam, lparam),
@@ -572,7 +579,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     let page = rc.bottom / line_h;
 
                     _ = SetBkMode(hdc, TRANSPARENT);
-                    _ = SetTextColor(hdc, 0x00202020);
+                    _ = SetTextColor(hdc, COLORREF(0x00202020));
 
                     let needle = state.query.to_lowercase();
                     for row in 0..page {
@@ -607,12 +614,10 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 let mut hit_size = SIZE::default();
                                 let hw = to_wide(hit);
                                 _ = GetTextExtentPoint32W(
-                                    hdc,
-                                    PCWSTR::from_raw(hw.as_ptr()),
-                                    hw.len() as i32 - 1,
+                                    hdc,&hw[..hw.len() - 1],
                                     &mut hit_size,
                                 );
-                                let brush = CreateSolidBrush(0x00FF_FF00); // yellow (BGR)
+                                let brush = CreateSolidBrush(COLORREF(0x00FF_FF00)); // yellow (BGR)
                                 _ = FillRect(
                                     hdc,
                                     &RECT {
@@ -623,12 +628,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                     },
                                     brush,
                                 );
-                                _ = DeleteObject(brush as HGDIOBJ);
+                                _ = DeleteObject(brush.into());
                                 from = start + needle.len().max(1);
                             }
                         }
 
-                        _ = TextOutW(hdc, 4, y, PCWSTR::from_raw(wide.as_ptr()), -1);
+                        _ = TextOutW(hdc, 4, y, &wide[..wide.len() - 1]);
                     }
 
                     // Status line at the bottom of the frame: matches.
@@ -642,21 +647,19 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 state.query
                             )
                         };
-                        _ = SetTextColor(hdc, 0x00808080);
+                        _ = SetTextColor(hdc, COLORREF(0x00808080));
                         let wide = to_wide(&report);
                         _ = TextOutW(
                             hdc,
                             4,
-                            rc.bottom - line_h,
-                            PCWSTR::from_raw(wide.as_ptr()),
-                            -1,
+                            rc.bottom - line_h,&wide[..wide.len() - 1],
                         );
                     }
                 }
 
                 _ = EndPaint(hwnd, &ps);
                 update_scrollbar(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -671,7 +674,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             WM_DESTROY => {
                 let _ = TIMER_ID;
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

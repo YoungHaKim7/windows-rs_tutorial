@@ -26,41 +26,45 @@
 //!
 //! Run: `cargo run -p e26_double_buffering`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
             // The class brush would only ever paint invisibly (we handle
             // WM_ERASEBKGND), so it stays as a never-used default.
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e26_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e26_class"),
             w!("e26 · Double Buffering (resize me hard)"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             400,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -71,7 +75,8 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 /// The "document": draw the whole scene into any DC/size given. Being
@@ -103,14 +108,14 @@ unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) {
                 },
                 brush,
             );
-            _ = DeleteObject(brush as HGDIOBJ);
+            _ = DeleteObject(brush.into());
         }
 
         // 2) Content: circles, diagonals, text — straight GDI as usual.
         let pen = CreatePen(PS_SOLID, 2, rgb(0x30, 0x60, 0xB0));
-        let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+        let old_pen = SelectObject(hdc, pen.into());
         let brush = CreateSolidBrush(rgb(0xE0, 0xB0, 0x40));
-        let old_brush = SelectObject(hdc, brush as HGDIOBJ);
+        let old_brush = SelectObject(hdc, brush.into());
         for i in 0..6 {
             let d = 30 + i * 14;
             _ = Ellipse(hdc, 20 + i * 12, h - 30 - d, 20 + i * 12 + d, h - 30);
@@ -127,30 +132,28 @@ unsafe fn draw_scene(hdc: HDC, w: i32, h: i32) {
         }
         SelectObject(hdc, old_pen);
         SelectObject(hdc, old_brush);
-        _ = DeleteObject(pen as HGDIOBJ);
-        _ = DeleteObject(brush as HGDIOBJ);
+        _ = DeleteObject(pen.into());
+        _ = DeleteObject(brush.into());
 
         _ = SetBkMode(hdc, TRANSPARENT);
         _ = SetTextColor(hdc, rgb(0x40, 0x40, 0x40));
         _ = TextOutW(
             hdc,
             12,
-            10,
-            w!("drawn entirely offscreen, blitted once — no flicker"),
-            -1,
+            10,w!("drawn entirely offscreen, blitted once — no flicker").as_wide(),
         );
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             // "Erase background? Already did." Returning 1 (nonzero)
             // claims the erase is handled, so DefWindowProcW never gets
             // to splash the class brush on screen between our paints.
             // This single line kills half the flicker; the offscreen
             // buffer kills the other half.
-            WM_ERASEBKGND => 1,
+            WM_ERASEBKGND => LRESULT(1),
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -166,7 +169,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // THE trap: compatible with the *screen* (hdc), not
                     // with memdc — or you get a 1×1 monochrome surface.
                     let bitmap = CreateCompatibleBitmap(hdc, w, h);
-                    let old_bitmap = SelectObject(memdc, bitmap as HGDIOBJ);
+                    let old_bitmap = SelectObject(memdc, bitmap.into());
 
                     draw_scene(memdc, w, h);
 
@@ -177,16 +180,16 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // Take our bitmap out before deleting it (a selected
                     // object can't be deleted), then destroy the DC.
                     SelectObject(memdc, old_bitmap);
-                    _ = DeleteObject(bitmap as HGDIOBJ);
+                    _ = DeleteObject(bitmap.into());
                     _ = DeleteDC(memdc);
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

@@ -23,7 +23,13 @@
 //!
 //! Run: `cargo run -p e34_context_menu`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Menu ids for the popup items (any values you like; documented here).
 const ID_CRIMSON: usize = 2001;
@@ -39,35 +45,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e34_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e34_class"),
             w!("e34 · Context Menu — right-click me"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             360,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -88,7 +92,8 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -98,12 +103,12 @@ fn to_wide(value: &str) -> Vec<u16> {
 /// Build the popup, show it, and act on the synchronous result.
 unsafe fn show_context_menu(hwnd: HWND, x: i32, y: i32) {
     unsafe {
-        let menu = CreatePopupMenu();
-        _ = AppendMenuW(menu, MF_STRING as u32, ID_CRIMSON, w!("Crimson"));
-        _ = AppendMenuW(menu, MF_STRING as u32, ID_SEAGREEN, w!("Sea green"));
-        _ = AppendMenuW(menu, MF_STRING as u32, ID_ORANGE, w!("Dark orange"));
-        _ = AppendMenuW(menu, MF_SEPARATOR as u32, 0, w!("")); // visual rule
-        _ = AppendMenuW(menu, MF_STRING as u32, ID_CLEAR, w!("Clear"));
+        let menu = CreatePopupMenu().expect("CreatePopupMenu failed");
+        _ = AppendMenuW(menu, MF_STRING, ID_CRIMSON, w!("Crimson"));
+        _ = AppendMenuW(menu, MF_STRING, ID_SEAGREEN, w!("Sea green"));
+        _ = AppendMenuW(menu, MF_STRING, ID_ORANGE, w!("Dark orange"));
+        _ = AppendMenuW(menu, MF_SEPARATOR, 0, w!("")); // visual rule
+        _ = AppendMenuW(menu, MF_STRING, ID_CLEAR, w!("Clear"));
 
         // TPM_RETURNCMD flips the return value from "did it show?" (BOOL)
         // to "which item did the user pick?" (its id; 0 = dismissed).
@@ -111,7 +116,7 @@ unsafe fn show_context_menu(hwnd: HWND, x: i32, y: i32) {
         // TPM_RIGHTBUTTON lets either button pick an item.
         let picked = TrackPopupMenu(
             menu,
-            (TPM_RETURNCMD | TPM_LEFTALIGN | TPM_RIGHTBUTTON) as u32,
+            TPM_RETURNCMD | TPM_LEFTALIGN | TPM_RIGHTBUTTON,
             x,
             y,
             None, // reserved: "must be zero" says the docs, plainly None
@@ -138,20 +143,20 @@ unsafe fn show_context_menu(hwnd: HWND, x: i32, y: i32) {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_CONTEXTMENU => {
                 // lparam holds SCREEN coordinates (the menu may span
                 // monitors, so client coords would be wrong). Both halves
                 // are signed: multi-monitor setups place screens at
                 // negative positions.
-                let x = (lparam & 0xffff) as i16 as i32;
-                let y = ((lparam >> 16) & 0xffff) as i16 as i32;
+                let x = (lparam.0 & 0xffff) as i16 as i32;
+                let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
                 if x == -1 && y == -1 {
                     // Keyboard invocation (Shift+F10 / menu key): no
                     // cursor — fall back to the client's top-left, nudged
@@ -167,7 +172,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 } else {
                     show_context_menu(hwnd, x, y);
                 }
-                0
+                LRESULT(0)
             }
             // Grandfathered alternative: handle WM_RBUTTONUP yourself and
             // convert the client point with ClientToScreen. WM_CONTEXTMENU
@@ -186,11 +191,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // caption it — the "state → paint" flow you know.
                     let brush = CreateSolidBrush(color);
                     _ = FillRect(hdc, &rc, brush);
-                    _ = DeleteObject(brush as HGDIOBJ);
+                    _ = DeleteObject(brush.into());
                     let wide = to_wide(name);
                     _ = SetBkMode(hdc, TRANSPARENT);
                     _ = SetTextColor(hdc, rgb(0xFF, 0xFF, 0xFF));
-                    _ = TextOutW(hdc, 12, 12, PCWSTR::from_raw(wide.as_ptr()), -1);
+                    _ = TextOutW(hdc, 12, 12, &wide[..wide.len() - 1]);
                 } else {
                     _ = SetBkMode(hdc, TRANSPARENT);
                     _ = SetTextColor(hdc, rgb(0x30, 0x30, 0x30));
@@ -202,12 +207,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         ),
                         -1,
                         &mut hint,
-                        (DT_CENTER | DT_VCENTER | DT_WORDBREAK) as u32,
+                        DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                     );
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -216,7 +221,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

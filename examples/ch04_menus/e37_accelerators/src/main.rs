@@ -23,7 +23,13 @@
 //!
 //! Run: `cargo run -p e37_accelerators`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 // Ids shared by the menu items AND the accelerator entries — the whole
 // point: one WM_COMMAND handler, two input surfaces.
@@ -32,71 +38,69 @@ const ID_EXIT: u16 = 5002;
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         // ---- The accelerator table --------------------------------------
         // fVirt is a bit field of F* flags: FVIRTKEY = `key` is a virtual
         // key code (not a character), FCONTROL/FSHIFT/FALT = modifiers.
         let mut accels = [
             ACCEL {
-                fVirt: (FVIRTKEY | FCONTROL) as u8, // Ctrl, virtual key
+                fVirt: FVIRTKEY | FCONTROL, // Ctrl, virtual key
                 key: 'O' as u16,                    // virtual-key code for O
                 cmd: ID_OPEN,
             },
             ACCEL {
-                fVirt: (FVIRTKEY | FCONTROL) as u8,
+                fVirt: FVIRTKEY | FCONTROL,
                 key: 'X' as u16,
                 cmd: ID_EXIT,
             },
         ];
-        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32);
-        debug_assert!(!haccel.is_null());
+        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32).expect("CreateAcceleratorTableW failed");
+        debug_assert!(!haccel.is_invalid());
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e37_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e37_class"),
             w!("e37 · Accelerators — Ctrl+O / Ctrl+X"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             320,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         // Menu items carrying the SAME ids — the "\t" puts the shortcut
         // hint into the menu's right-hand column automatically.
-        let bar = CreateMenu();
-        let file_menu = CreatePopupMenu();
+        let bar = CreateMenu().expect("CreateMenu failed");
+        let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         _ = AppendMenuW(
             file_menu,
-            MF_STRING as u32,
+            MF_STRING,
             ID_OPEN as usize,
             w!("Open...\tCtrl+O"),
         );
         _ = AppendMenuW(
             file_menu,
-            MF_STRING as u32,
+            MF_STRING,
             ID_EXIT as usize,
             w!("Exit\tCtrl+X"),
         );
-        _ = AppendMenuW(bar, MF_POPUP as u32, file_menu as usize, w!("&File"));
+        _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
         _ = SetMenu(hwnd, Some(bar));
 
         // ---- The pump, in the one correct order ------------------------
@@ -123,18 +127,19 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_COMMAND => {
                 // Both roads end here: menu pick and Ctrl+key. For a
                 // menu-source WM_COMMAND lparam is 0; for an accelerator
                 // it is 1 (see docs for WM_COMMAND) — the id is all we
                 // ever need.
-                match (wparam & 0xffff) as u16 {
+                match (wparam.0 & 0xffff) as u16 {
                     ID_OPEN => {
                         _ = MessageBoxW(
                             Some(hwnd),
@@ -142,13 +147,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 "Ctrl+O or the menu — either way you got here through one WM_COMMAND with id 5001."
                             ),
                             w!("Open (accelerator)"),
-                            (MB_OK | MB_ICONINFORMATION) as u32,
+                            MB_OK | MB_ICONINFORMATION,
                         );
-                        0
+                        LRESULT(0)
                     }
                     ID_EXIT => {
                         _ = DestroyWindow(hwnd);
-                        0
+                        LRESULT(0)
                     }
                     _ => DefWindowProcW(hwnd, message, wparam, lparam),
                 }
@@ -168,14 +173,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     ),
                     -1,
                     &mut hint,
-                    (DT_CENTER | DT_VCENTER | DT_WORDBREAK) as u32,
+                    DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                 );
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

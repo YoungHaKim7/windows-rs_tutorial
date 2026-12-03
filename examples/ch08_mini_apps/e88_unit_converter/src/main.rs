@@ -18,13 +18,19 @@
 //!
 //! Run: `cargo run -p e88_unit_converter`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// No LOWORD/HIWORD helpers in this crate version — the inline forms.
 fn loword(v: usize) -> i32 {
     (v & 0xffff) as u16 as i32
 }
-fn hiword(v: usize) -> i32 {
+fn hiword(v: usize) -> u32 {
     ((v >> 16) & 0xffff) as u16 as i32
 }
 
@@ -57,35 +63,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e88_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e88_class"),
             w!("e88 · Unit Converter"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             460,
             300,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -95,63 +99,63 @@ fn main() {
         // WM_CREATE — same result here).
         let children = (
             CreateWindowExW(
-                0,
+                WINDOW_EX_STYLE(0),
                 w!("EDIT"),
                 w!("1"),
-                (WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL) as u32,
+                WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_BORDER.0 | ES_AUTOHSCROLL as u32),
                 0,
                 0,
                 10,
                 10,
                 Some(hwnd),
-                Some(IDC_VALUE_IN as usize as HMENU),
-                Some(instance),
+                Some(HMENU(IDC_VALUE_IN as _)),
+                Some(instance.into()),
                 None,
-            ),
+            ).expect("CreateWindowExW failed"),
             CreateWindowExW(
-                0,
+                WINDOW_EX_STYLE(0),
                 w!("COMBOBOX"),
                 PCWSTR::null(),
-                (WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST) as u32,
+                WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | CBS_DROPDOWNLIST as u32),
                 0,
                 0,
                 10,
                 200,
                 Some(hwnd),
-                Some(IDC_UNIT_IN as usize as HMENU),
-                Some(instance),
+                Some(HMENU(IDC_UNIT_IN as _)),
+                Some(instance.into()),
                 None,
-            ),
+            ).expect("CreateWindowExW failed"),
             CreateWindowExW(
-                0,
+                WINDOW_EX_STYLE(0),
                 w!("EDIT"),
                 PCWSTR::null(),
                 // ES_READONLY: the output box refuses typing; a plain
                 // SendMessageW(EM_SETREADONLY) later would work too.
-                (WS_CHILD | WS_VISIBLE | WS_BORDER | ES_READONLY) as u32,
+                WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_BORDER.0 | ES_READONLY as u32),
                 0,
                 0,
                 10,
                 10,
                 Some(hwnd),
-                Some(IDC_VALUE_OUT as usize as HMENU),
-                Some(instance),
+                Some(HMENU(IDC_VALUE_OUT as _)),
+                Some(instance.into()),
                 None,
-            ),
+            ).expect("CreateWindowExW failed"),
             CreateWindowExW(
-                0,
+                WINDOW_EX_STYLE(0),
                 w!("COMBOBOX"),
                 PCWSTR::null(),
-                (WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST) as u32,
+                WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | CBS_DROPDOWNLIST as u32),
                 0,
                 0,
                 10,
                 200,
                 Some(hwnd),
-                Some(IDC_UNIT_OUT as usize as HMENU),
-                Some(instance),
+                Some(HMENU(IDC_UNIT_OUT as _)),
+                Some(instance.into()),
                 None,
-            ),
+            ).expect("CreateWindowExW failed"),
         );
 
         let s = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State);
@@ -161,29 +165,29 @@ fn main() {
             for (name, _) in UNITS {
                 let wide = to_wide(name);
                 // LPARAM is a plain isize alias — no tuple constructor.
-                _ = SendMessageW(combo, CB_ADDSTRING as u32, 0, wide.as_ptr() as isize);
+                _ = SendMessageW(combo, CB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
             }
             // Programmatic selection: no CBN_SELCHANGE fires, so we
             // must trigger the initial conversion ourselves below.
-            _ = SendMessageW(combo, CB_SETCURSEL as u32, pick as WPARAM, 0);
+            _ = SendMessageW(combo, CB_SETCURSEL,Some(WPARAM(pick)),None);
         }
 
         // Button too — position fixed up by the first WM_SIZE, which
         // Windows sends during CreateWindowExW of this very child.
         _ = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Swap"),
-            (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
             0,
             0,
             10,
             10,
             Some(hwnd),
-            Some(IDC_SWAP as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_SWAP as _)),
+            Some(instance.into()),
             None,
-        );
+        ).expect("CreateWindowExW failed");
 
         convert(hwnd);
 
@@ -210,7 +214,7 @@ unsafe fn window_text(hwnd: HWND) -> String {
     unsafe {
         let len = GetWindowTextLengthW(hwnd);
         let mut buf = vec![0u16; (len + 1) as usize];
-        let copied = GetWindowTextW(hwnd, PWSTR(buf.as_mut_ptr()), len + 1);
+        let copied = GetWindowTextW(hwnd,&mut buf);
         String::from_utf16_lossy(&buf[..copied.max(0) as usize])
     }
 }
@@ -222,8 +226,8 @@ unsafe fn convert(hwnd: HWND) {
 
         let out = match window_text(s.edit_in).trim().parse::<f64>() {
             Ok(value) => {
-                let from = SendMessageW(s.combo_in, CB_GETCURSEL as u32, 0, 0) as usize;
-                let to = SendMessageW(s.combo_out, CB_GETCURSEL as u32, 0, 0) as usize;
+                let from = SendMessageW(s.combo_in, CB_GETCURSEL,None,None).0 as usize;
+                let to = SendMessageW(s.combo_out, CB_GETCURSEL,None,None).0 as usize;
                 // CB_ERR (-1) means "nothing selected" — guard the index.
                 if from >= UNITS.len() || to >= UNITS.len() {
                     String::new()
@@ -243,9 +247,9 @@ unsafe fn convert(hwnd: HWND) {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_COMMAND => {
                 let id = loword(wparam);
                 let code = hiword(wparam);
@@ -255,26 +259,26 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // remember this hook when "live" means "expensive".
                     (IDC_VALUE_IN, EN_CHANGE) => {
                         convert(hwnd);
-                        0
+                        LRESULT(0)
                     }
                     (IDC_UNIT_IN, CBN_SELCHANGE) | (IDC_UNIT_OUT, CBN_SELCHANGE) => {
                         convert(hwnd);
-                        0
+                        LRESULT(0)
                     }
                     (IDC_SWAP, BN_CLICKED) => {
                         if let Some(s) = state_of(hwnd) {
                             // Swap the selections and move the result into
                             // the input box, then reconvert (which also
                             // updates the output for the new direction).
-                            let a = SendMessageW(s.combo_in, CB_GETCURSEL as u32, 0, 0);
-                            let b = SendMessageW(s.combo_out, CB_GETCURSEL as u32, 0, 0);
-                            _ = SendMessageW(s.combo_in, CB_SETCURSEL as u32, b as WPARAM, 0);
-                            _ = SendMessageW(s.combo_out, CB_SETCURSEL as u32, a as WPARAM, 0);
+                            let a = SendMessageW(s.combo_in, CB_GETCURSEL,None,None);
+                            let b = SendMessageW(s.combo_out, CB_GETCURSEL,None,None);
+                            _ = SendMessageW(s.combo_in, CB_SETCURSEL,Some(WPARAM(b)),None);
+                            _ = SendMessageW(s.combo_out, CB_SETCURSEL,Some(WPARAM(a)),None);
                             let right = window_text(s.edit_out);
                             _ = SetWindowTextW(s.edit_in, &HSTRING::from(right));
                             convert(hwnd);
                         }
-                        0
+                        LRESULT(0)
                     }
                     _ => DefWindowProcW(hwnd, message, wparam, lparam),
                 }
@@ -282,8 +286,8 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             WM_SIZE => {
                 if let Some(s) = state_of(hwnd) {
                     let (w, h) = (
-                        (lparam & 0xffff) as u16 as i32,
-                        ((lparam >> 16) & 0xffff) as u16 as i32,
+                        (lparam.0 & 0xffff) as u16 as i32,
+                        ((lparam.0 >> 16) & 0xffff) as u16 as i32,
                     );
                     let margin = 24;
                     let gap = 16;
@@ -305,7 +309,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         true,
                     );
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -314,19 +318,15 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = TextOutW(
                     hdc,
                     24,
-                    24,
-                    w!("Type a length — it converts as you type. Swap flips the units."),
-                    -1,
+                    24,w!("Type a length — it converts as you type. Swap flips the units.").as_wide(),
                 );
                 _ = TextOutW(
                     hdc,
                     24,
-                    44,
-                    w!("(Temperature needs an affine formula, not a factor — exercise!)"),
-                    -1,
+                    44,w!("(Temperature needs an affine formula, not a factor — exercise!)").as_wide(),
                 );
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -335,7 +335,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

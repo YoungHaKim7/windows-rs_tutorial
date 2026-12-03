@@ -18,62 +18,66 @@
 //!
 //! Run: `cargo run -p e33_menu_bar`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e33_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e33_class"),
             w!("e33 · Menu Bar — File / Help"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             320,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         // ---- Build the menu bar --------------------------------------
         // The bar itself: a horizontal container that owns nothing.
-        let bar = CreateMenu();
+        let bar = CreateMenu().expect("CreateMenu failed");
 
         // File drop-down. CreatePopupMenu makes an initially empty
         // *popup* — the term covers both drop-downs and context menus.
-        let file_menu = CreatePopupMenu();
+        let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         _ = AppendMenuW(
             file_menu,
-            MF_STRING as u32, // a plain text item
+            MF_STRING, // a plain text item
             1001,             // the id we will read back in WM_COMMAND
             w!("E&xit"),      // &x = Alt,F then X works from the keyboard
         );
 
-        let help_menu = CreatePopupMenu();
-        _ = AppendMenuW(help_menu, MF_STRING as u32, 1002, w!("&About..."));
+        let help_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
+        _ = AppendMenuW(help_menu, MF_STRING, 1002, w!("&About..."));
 
         // Append the drop-downs to the bar. Note the role swap versus the
         // items above: for a submenu, id slot carries the CHILD HMENU and
         // the string slot carries the label — that is what MF_POPUP means.
-        _ = AppendMenuW(bar, MF_POPUP as u32, file_menu as usize, w!("&File"));
-        _ = AppendMenuW(bar, MF_POPUP as u32, help_menu as usize, w!("&Help"));
+        _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
+        _ = AppendMenuW(bar, MF_POPUP,help_menu.0 as usize, w!("&Help"));
 
         // Attach: the bar appears under the title bar immediately (Windows
         // also takes ownership of drawing, keyboard navigation, Alt
@@ -94,25 +98,26 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_COMMAND => {
                 // Every menu pick lands here. The two halves of wparam:
                 //   LOWORD = the item id we chose in AppendMenuW
                 //   HIWORD = 0 for menus, the notification code for
                 //            controls (buttons send BN_CLICKED = 0 too)
                 // lparam = the control HWND — 0 for menu picks.
-                let id = wparam & 0xffff;
+                let id = wparam.0 & 0xffff;
                 match id {
                     1001 => {
                         // Exit: route through the same door as the X
                         // button so cleanup stays in one place.
                         _ = DestroyWindow(hwnd);
-                        0
+                        LRESULT(0)
                     }
                     1002 => {
                         _ = MessageBoxW(
@@ -121,9 +126,9 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 "A menu bar, built with AppendMenuW and attached with SetMenu.\n\nThe pick arrived as WM_COMMAND with id 1002 in LOWORD(wparam)."
                             ),
                             w!("About e33"),
-                            (MB_OK | MB_ICONINFORMATION) as u32,
+                            MB_OK | MB_ICONINFORMATION,
                         );
-                        0
+                        LRESULT(0)
                     }
                     _ => DefWindowProcW(hwnd, message, wparam, lparam),
                 }
@@ -143,14 +148,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     ),
                     -1,
                     &mut hint,
-                    (DT_CENTER | DT_VCENTER | DT_WORDBREAK) as u32,
+                    DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                 );
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

@@ -17,39 +17,43 @@
 //!
 //! Run: `cargo run -p e21_pixels_lines`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e21_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e21_class"),
             w!("e21 · Pixels & Lines"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             800,
             520,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -60,16 +64,17 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -116,7 +121,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 let (fx, fy) = (half + (w - half) / 2, h / 2); // fan hub
                 let fan_r = (w - half) / 2 - 40;
                 let pen = CreatePen(PS_SOLID, 1, rgb(0x30, 0x60, 0xC0));
-                let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+                let old_pen = SelectObject(hdc, pen.into());
                 for i in 0..36 {
                     let angle = i as f64 * std::f64::consts::TAU / 36.0;
                     let ex = fx + (fan_r as f64 * angle.cos()) as i32;
@@ -127,7 +132,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // A spiral on top, one continuous MoveToEx + many LineTo:
                 // each LineTo continues from where the last one stopped.
                 let spiral = CreatePen(PS_SOLID, 2, rgb(0xE0, 0x80, 0x20));
-                SelectObject(hdc, spiral as HGDIOBJ);
+                SelectObject(hdc, spiral.into());
                 _ = MoveToEx(hdc, fx, fy, None);
                 for i in 0..180 {
                     let t = i as f64 / 179.0;
@@ -140,8 +145,8 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     );
                 }
                 SelectObject(hdc, old_pen);
-                _ = DeleteObject(pen as HGDIOBJ);
-                _ = DeleteObject(spiral as HGDIOBJ);
+                _ = DeleteObject(pen.into());
+                _ = DeleteObject(spiral.into());
 
                 // ---- Labels ------------------------------------------------
                 _ = SetBkMode(hdc, TRANSPARENT);
@@ -152,15 +157,15 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     ("MoveToEx / LineTo · fan + spiral", half + 20, 4),
                 ] {
                     let wide = to_wide(text);
-                    _ = TextOutW(hdc, x, y, PCWSTR::from_raw(wide.as_ptr()), -1);
+                    _ = TextOutW(hdc, x, y, &wide[..wide.len() - 1]);
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

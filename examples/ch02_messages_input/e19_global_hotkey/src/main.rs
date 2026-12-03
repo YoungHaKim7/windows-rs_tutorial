@@ -15,52 +15,59 @@
 //!
 //! Run: `cargo run -p e19_global_hotkey`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::Diagnostics::Debug::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const HOTKEY_BRING_UP: i32 = 1; // our id; comes back in wparam of WM_HOTKEY
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e19_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e19_class"),
             w!("e19 · Global Hotkey"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             200,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
-        // (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT) as u32 — MOD_* are i32.
+        // MOD_CONTROL | MOD_ALT | MOD_NOREPEAT — MOD_* are i32.
         // 'H' as u32 — for letters/digits the VK code equals the ASCII
         // value, which is what RegisterHotKey wants.
         let registered = RegisterHotKey(
             Some(hwnd),
             HOTKEY_BRING_UP,
-            (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT) as u32,
+            MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
             'H' as u32,
         );
-        if !registered.as_bool() {
+        if !registered.is_ok() {
             // Hotkeys are a system-wide namespace: someone else may already
             // have claimed Ctrl+Alt+H. A real app would offer alternatives;
             // we explain and carry on without the feature.
@@ -70,7 +77,7 @@ fn main() {
                     "RegisterHotKey failed — another program owns Ctrl+Alt+H.\nThe window still runs; the hotkey just won't fire."
                 ),
                 w!("e19"),
-                (MB_OK | MB_ICONEXCLAMATION) as u32,
+                MB_OK | MB_ICONEXCLAMATION,
             );
         }
 
@@ -82,20 +89,20 @@ fn main() {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_HOTKEY => {
                 // wparam = the id you registered. lparam packs the
                 // modifiers (low word) and the vk (high word) if you want
                 // to double-check which combo fired.
-                if wparam as i32 == HOTKEY_BRING_UP {
+                if wparam.0 as i32 == HOTKEY_BRING_UP {
                     // Restore (if minimized) and come to the front.
                     _ = ShowWindow(hwnd, SW_RESTORE);
                     _ = SetForegroundWindow(hwnd);
 
                     // A little feedback + a timestamped title.
-                    _ = MessageBeep(MB_ICONASTERISK as u32);
+                    _ = MessageBeep(MB_ICONASTERISK);
                     let mut now = SYSTEMTIME::default();
                     GetLocalTime(&mut now);
                     let title = HSTRING::from(format!(
@@ -104,14 +111,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     ));
                     _ = SetWindowTextW(hwnd, &title);
                 }
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 // Good hygiene even though Windows cleans up on exit:
                 // the id becomes available for other apps again.
                 _ = UnregisterHotKey(Some(hwnd), HOTKEY_BRING_UP);
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

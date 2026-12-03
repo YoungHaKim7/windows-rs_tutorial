@@ -28,7 +28,13 @@
 //!
 //! Run: `cargo run -p e65_window_state`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 #[derive(Default)]
 struct State {
@@ -44,16 +50,15 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e65_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -65,26 +70,25 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e65_class"),
             w!("e65 · Window State, attached at WM_NCCREATE"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             320,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID), // <-- rides along into WM_NCCREATE
-        );
-        debug_assert!(!hwnd.is_null());
+            Some(instance.into()),
+            Some(state as *const _), // <-- rides along into WM_NCCREATE
+        ).expect("CreateWindowExW failed");
 
         // If WM_NCCREATE rejected creation (it can!), CreateWindowExW
         // returns null WITHOUT ever sending WM_NCDESTROY — the state would
         // leak. Reclaim it here in that failure case. On success the box
         // is now owned by the window and must NOT be touched again.
-        if hwnd.is_null() {
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -110,9 +114,9 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             // ---- The very first message --------------------------------
             // lparam points to a CREATESTRUCTW filled in from the
             // CreateWindowExW arguments; its lpCreateParams is our Box
@@ -120,7 +124,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             // state is available for everything that follows — including
             // WM_CREATE further down.
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let state = (*cs).lpCreateParams as *mut State;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
@@ -163,7 +167,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     Some(hwnd),
                     &HSTRING::from(text),
                     w!("still alive?"),
-                    (MB_OK | MB_ICONINFORMATION) as u32,
+                    MB_OK | MB_ICONINFORMATION,
                 );
 
                 // ...and only now, after the re-entering call returned, is
@@ -172,7 +176,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     state.messages += 1; // messages that arrived inside the box count too
                 }
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
 
             WM_PAINT => {
@@ -183,7 +187,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
                 let Some(state) = state_of(hwnd) else {
                     _ = EndPaint(hwnd, &ps);
-                    return 0;
+                    return LRESULT(0);
                 };
 
                 let lines = [
@@ -197,18 +201,17 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 for (i, line) in lines.iter().enumerate() {
                     let mut r = rect;
                     r.top += 20 + i as i32 * 28;
-                    let wide = to_wide(line);
+                    let mut wide = to_wide(line);
+                    let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        hdc,&mut wide[..wide_len],
                         &mut r,
-                        (DT_LEFT | DT_SINGLELINE) as u32,
+                        DT_LEFT | DT_SINGLELINE,
                     );
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             // ---- The very last message ---------------------------------
@@ -230,7 +233,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             WM_DESTROY => {
                 // PostQuitMessage here as usual — WM_NCDESTROY follows.
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => {

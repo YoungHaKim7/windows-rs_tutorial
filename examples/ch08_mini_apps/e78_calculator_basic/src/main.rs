@@ -18,7 +18,13 @@
 //!
 //! Run: `cargo run -p e78_calculator_basic`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDC_DISPLAY: i32 = 100;
 
@@ -88,16 +94,15 @@ fn format_value(v: f64) -> String {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_BTNFACE + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_BTNFACE.0 + 1) as _),
             lpszClassName: w!("e78_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -105,21 +110,20 @@ fn main() {
         let state = Box::into_raw(Box::new(State::new()));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e78_class"),
             w!("e78 · Calculator"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             300,
             460,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -151,7 +155,7 @@ unsafe fn update_display(hwnd: HWND) {
         } else {
             String::from("0")
         };
-        let display = GetDlgItem(Some(hwnd), IDC_DISPLAY);
+        let display = GetDlgItem(Some(hwnd), IDC_DISPLAY).unwrap();
         _ = SetWindowTextW(display, &HSTRING::from(text));
     }
 }
@@ -174,15 +178,15 @@ unsafe fn layout(hwnd: HWND) {
         let display_h = 44;
         let grid_top = m + display_h + m;
 
-        let display = GetDlgItem(Some(hwnd), IDC_DISPLAY);
-        if !display.is_null() {
+        let display = GetDlgItem(Some(hwnd), IDC_DISPLAY).unwrap();
+        if !display.is_invalid() {
             _ = MoveWindow(display, m, m, w - 2 * m, display_h, true);
         }
 
         for (r, row) in KEYS.iter().enumerate() {
             for (c, (id, _)) in row.iter().enumerate() {
-                let key = GetDlgItem(Some(hwnd), *id);
-                if !key.is_null() {
+                let key = GetDlgItem(Some(hwnd), *id).unwrap();
+                if !key.is_invalid() {
                     _ = MoveWindow(
                         key,
                         m + c as i32 * (bw + gap),
@@ -196,95 +200,92 @@ unsafe fn layout(hwnd: HWND) {
         }
 
         // C spans the full width under the grid.
-        let clear = GetDlgItem(Some(hwnd), IDC_CLEAR);
-        if !clear.is_null() {
+        let clear = GetDlgItem(Some(hwnd), IDC_CLEAR).unwrap();
+        if !clear.is_invalid() {
             let y = grid_top + rows * (bh + gap);
             _ = MoveWindow(clear, m, y, w - 2 * m, bh, true);
         }
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let instance = (*cs).hInstance;
 
                 // The display: read-only so no keyboard path exists into
                 // it (e79 adds one at the window level).
                 let display = CreateWindowExW(
-                    WS_EX_CLIENTEDGE as u32,
+                    WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!("0"),
-                    (WS_CHILD | WS_VISIBLE | ES_READONLY | ES_RIGHT) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | ES_READONLY as u32 | ES_RIGHT as u32),
                     0,
                     0,
                     0,
                     0,
                     Some(hwnd),
-                    Some(IDC_DISPLAY as usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_DISPLAY as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!display.is_null());
+                ).expect("CreateWindowExW failed");
 
                 // Keys from the table — same loop later re-lays them out.
                 for row in KEYS.iter() {
                     for (id, label) in row.iter() {
                         let wide = to_wide(label);
                         let key = CreateWindowExW(
-                            0,
+                            WINDOW_EX_STYLE(0),
                             w!("BUTTON"),
                             PCWSTR::from_raw(wide.as_ptr()),
-                            (WS_CHILD | WS_VISIBLE) as u32,
+                            WS_CHILD | WS_VISIBLE,
                             0,
                             0,
                             0,
                             0,
                             Some(hwnd),
-                            Some(*id as usize as HMENU),
-                            Some(instance),
+                            Some(HMENU(id as _)),
+                            Some(instance.into()),
                             None,
-                        );
-                        debug_assert!(!key.is_null());
+                        ).expect("CreateWindowExW failed");
                     }
                 }
                 let clear = CreateWindowExW(
-                    0,
+                    WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!("C"),
-                    (WS_CHILD | WS_VISIBLE) as u32,
+                    WS_CHILD | WS_VISIBLE,
                     0,
                     0,
                     0,
                     0,
                     Some(hwnd),
-                    Some(IDC_CLEAR as usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_CLEAR as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!clear.is_null());
+                ).expect("CreateWindowExW failed");
 
                 layout(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_SIZE => {
                 layout(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let id = (wparam & 0xffff) as i32;
-                if notification != BN_CLICKED as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let id = (wparam.0 & 0xffff) as i32;
+                if notification != BN_CLICKED {
                     return DefWindowProcW(hwnd, message, wparam, lparam);
                 }
 
@@ -364,7 +365,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 if needs_refresh {
                     update_display(hwnd);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -378,7 +379,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

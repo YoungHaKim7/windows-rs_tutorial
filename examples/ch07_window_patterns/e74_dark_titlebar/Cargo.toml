@@ -9,4 +9,10 @@ description.workspace = true
 [dependencies.windows]
 workspace = true
 # "dwmapi" provides DwmSetWindowAttribute and the DWMWA_* attributes.
-features = ["winuser", "libloaderapi", "wingdi", "dwmapi"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+]

@@ -24,7 +24,14 @@
 //!
 //! Run: `cargo run -p e85_minesweeper`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const COLS: i32 = 9;
 const ROWS: i32 = 9;
@@ -154,16 +161,15 @@ impl State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_3DFACE + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_3DFACE.0 + 1) as _),
             lpszClassName: w!("e85_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -175,26 +181,25 @@ fn main() {
             right: COLS * CELL + 16,
             bottom: STRIP_H + ROWS * CELL + 16,
         };
-        _ = AdjustWindowRect(&mut rc, WS_OVERLAPPEDWINDOW as u32, false);
+        _ = AdjustWindowRect(&mut rc, WS_OVERLAPPEDWINDOW, false);
 
         let state = Box::into_raw(Box::new(State::new()));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e85_class"),
             w!("e85 · Minesweeper — left reveals, right flags"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             rc.right - rc.left,
             rc.bottom - rc.top,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -214,7 +219,8 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -242,81 +248,80 @@ unsafe fn face_text(phase: Phase) -> &'static str {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let instance = (*cs).hInstance;
 
                 // The one control: the face/restart button, centered in
                 // the top strip.
                 let cx = COLS * CELL + 16;
                 let restart = CreateWindowExW(
-                    0,
+                    WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!(":)"),
-                    (WS_CHILD | WS_VISIBLE) as u32,
+                    WS_CHILD | WS_VISIBLE,
                     cx / 2 - 20,
                     8,
                     40,
                     32,
                     Some(hwnd),
-                    Some(IDC_RESTART as usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_RESTART as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!restart.is_null());
+                ).expect("CreateWindowExW failed");
 
                 // 1 Hz clock while playing.
                 _ = SetTimer(Some(hwnd), TIMER_ID, 1000, None);
-                0
+                LRESULT(0)
             }
 
             WM_TIMER => {
-                if wparam == TIMER_ID
+                if wparam.0 == TIMER_ID
                     && let Some(state) = state_of(hwnd)
                     && state.phase == Phase::Playing
                 {
                     state.seconds += 1;
                     _ = InvalidateRect(Some(hwnd), None, false);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let id = (wparam & 0xffff) as u32;
-                if notification == BN_CLICKED as u32 && id == IDC_RESTART as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let id = (wparam.0 & 0xffff) as u32;
+                if notification == BN_CLICKED && id == IDC_RESTART as u32 {
                     if let Some(state) = state_of(hwnd) {
                         *state = State::new();
                     }
-                    let restart = GetDlgItem(Some(hwnd), IDC_RESTART);
+                    let restart = GetDlgItem(Some(hwnd), IDC_RESTART).unwrap();
                     _ = SetWindowTextW(restart, w!(":)"));
                     _ = InvalidateRect(Some(hwnd), None, true);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_LBUTTONUP | WM_RBUTTONUP => {
                 // Cells live below the strip; translate client -> cell.
-                let x = (lparam & 0xffff) as i16 as i32;
-                let y = ((lparam >> 16) & 0xffff) as i16 as i32;
+                let x = (lparam.0 & 0xffff) as i16 as i32;
+                let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
                 let (cx, cy) = ((x - 8) / CELL, (y - STRIP_H - 8) / CELL);
                 let inside = (0..COLS).contains(&cx) && (0..ROWS).contains(&cy) && y >= STRIP_H;
 
                 if inside {
-                    let left = message as i32 == WM_LBUTTONUP;
+                    let left = message == WM_LBUTTONUP;
                     // Play out the click without holding the borrow.
                     let outcome = {
                         let Some(state) = state_of(hwnd) else {
-                            return 0;
+                            return LRESULT(0);
                         };
                         if state.phase != Phase::Playing {
                             None
@@ -362,13 +367,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
                     // Face text tracks the phase.
                     if let Some(phase) = outcome {
-                        let restart = GetDlgItem(Some(hwnd), IDC_RESTART);
+                        let restart = GetDlgItem(Some(hwnd), IDC_RESTART).unwrap();
                         let face = to_wide(face_text(phase));
                         _ = SetWindowTextW(restart, PCWSTR::from_raw(face.as_ptr()));
                     }
                     _ = InvalidateRect(Some(hwnd), None, false);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_PAINT => {
@@ -382,14 +387,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 if let Some(state) = state_of(hwnd) {
                     _ = SetTextColor(hdc, rgb(0xC0, 0x00, 0x00));
                     let counter = to_wide(&format!("{:03}", (MINES - state.flags).max(-99)));
-                    _ = TextOutW(hdc, 12, 16, PCWSTR::from_raw(counter.as_ptr()), -1);
+                    _ = TextOutW(hdc, 12, 16, &counter[..counter.len() - 1]);
                     let clock = to_wide(&format!("{:03}", state.seconds.min(999)));
                     _ = TextOutW(
                         hdc,
                         COLS * CELL + 16 - 56,
-                        16,
-                        PCWSTR::from_raw(clock.as_ptr()),
-                        -1,
+                        16,&clock[..clock.len() - 1],
                     );
                 }
 
@@ -424,60 +427,59 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 let cx = x + CELL / 2;
                                 let cy = y + CELL / 2;
                                 if cell.revealed || phase == Phase::Lost {
-                                    let old = SelectObject(hdc, mine_brush as HGDIOBJ);
+                                    let old = SelectObject(hdc, mine_brush.into());
                                     _ = Ellipse(hdc, cx - 6, cy - 6, cx + 6, cy + 6);
                                     SelectObject(hdc, old);
                                     let pen = CreatePen(PS_SOLID, 2, rgb(0x10, 0x10, 0x10));
-                                    let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+                                    let old_pen = SelectObject(hdc, pen.into());
                                     for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                                         _ = MoveToEx(hdc, cx - dx * 10, cy - dy * 10, None);
                                         _ = LineTo(hdc, cx + dx * 10, cy + dy * 10);
                                     }
                                     SelectObject(hdc, old_pen);
-                                    _ = DeleteObject(pen as HGDIOBJ);
+                                    _ = DeleteObject(pen.into());
                                 }
                                 if cell.flagged {
                                     // Correctly flagged mine: keep the flag.
-                                    let old = SelectObject(hdc, flag_brush as HGDIOBJ);
+                                    let old = SelectObject(hdc, flag_brush.into());
                                     _ = Rectangle(hdc, cx - 4, cy - 8, cx + 4, cy + 8);
                                     SelectObject(hdc, old);
                                 }
                             } else if cell.adjacent > 0 {
                                 // Neighbor count, in the classic palette.
                                 _ = SetTextColor(hdc, NUMBER_COLORS[cell.adjacent as usize]);
-                                let wide = to_wide(&cell.adjacent.to_string());
+                                let mut wide = to_wide(&cell.adjacent.to_string());
                                 let mut r = cell_rect;
+                                let wide_len = wide.len() - 1; // drop the NUL from the length
                                 _ = DrawTextW(
-                                    hdc,
-                                    PCWSTR::from_raw(wide.as_ptr()),
-                                    -1,
+                                    hdc,&mut wide[..wide_len],
                                     &mut r,
-                                    (DT_CENTER | DT_VCENTER | DT_SINGLELINE) as u32,
+                                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                                 );
                             }
                         } else if cell.flagged {
                             // Closed + flagged: a little pennant.
                             let cx = x + CELL / 2;
                             let cy = y + CELL / 2;
-                            let old = SelectObject(hdc, flag_brush as HGDIOBJ);
+                            let old = SelectObject(hdc, flag_brush.into());
                             _ = Rectangle(hdc, cx - 4, cy - 8, cx + 4, cy + 8);
                             SelectObject(hdc, old);
                             // A wrong flag after loss gets an X through it.
                             if phase == Phase::Lost {
                                 let pen = CreatePen(PS_SOLID, 2, rgb(0xC0, 0x00, 0x00));
-                                let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+                                let old_pen = SelectObject(hdc, pen.into());
                                 _ = MoveToEx(hdc, x + 4, y + 4, None);
                                 _ = LineTo(hdc, x + CELL - 4, y + CELL - 4);
                                 _ = MoveToEx(hdc, x + CELL - 4, y + 4, None);
                                 _ = LineTo(hdc, x + 4, y + CELL - 4);
                                 SelectObject(hdc, old_pen);
-                                _ = DeleteObject(pen as HGDIOBJ);
+                                _ = DeleteObject(pen.into());
                             }
                         }
 
                         // Cell grid lines.
                         let pen = CreatePen(PS_SOLID, 1, rgb(0x80, 0x80, 0x80));
-                        let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+                        let old_pen = SelectObject(hdc, pen.into());
                         let br = SelectObject(hdc, GetStockObject(NULL_BRUSH));
                         _ = Rectangle(
                             hdc,
@@ -488,17 +490,17 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         );
                         SelectObject(hdc, br);
                         SelectObject(hdc, old_pen);
-                        _ = DeleteObject(pen as HGDIOBJ);
+                        _ = DeleteObject(pen.into());
                     }
                 }
 
-                _ = DeleteObject(closed as HGDIOBJ);
-                _ = DeleteObject(opened as HGDIOBJ);
-                _ = DeleteObject(mine_brush as HGDIOBJ);
-                _ = DeleteObject(flag_brush as HGDIOBJ);
+                _ = DeleteObject(closed.into());
+                _ = DeleteObject(opened.into());
+                _ = DeleteObject(mine_brush.into());
+                _ = DeleteObject(flag_brush.into());
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -513,7 +515,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             WM_DESTROY => {
                 _ = KillTimer(Some(hwnd), TIMER_ID);
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

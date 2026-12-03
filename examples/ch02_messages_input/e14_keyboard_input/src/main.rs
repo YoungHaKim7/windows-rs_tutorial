@@ -16,7 +16,14 @@
 //!
 //! Run: `cargo run -p e14_keyboard_input`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Rolling log of recent key events, newest last.
 #[derive(Default)]
@@ -26,35 +33,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e14_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e14_class"),
             w!("e14 · Keyboard — press keys (try Shift+1)"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             680,
             380,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -76,7 +81,7 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 
 /// A friendly name for the virtual keys worth naming. Constants are legal
 /// match patterns — only `as` casts aren't.
-fn vk_name(vk: i32) -> String {
+fn vk_name(vk: VIRTUAL_KEY) -> String {
     let name = match vk {
         VK_RETURN => "Enter",
         VK_ESCAPE => "Esc",
@@ -91,33 +96,34 @@ fn vk_name(vk: i32) -> String {
         VK_UP => "Up",
         VK_DOWN => "Down",
         VK_DELETE => "Delete",
-        _ => return format!("vk {vk:#04x}"),
+        _ => return format!("vk {:#04x}", vk.0),
     };
     name.to_string()
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_KEYDOWN => {
                 // lparam layout for key messages:
                 //   bits  0..15  repeat count
                 //   bits 16..23  OEM scan code
                 //   bit  30      1 = key was already down (auto-repeat)
-                let repeat = (lparam & 0xffff) as usize;
-                let held = lparam & (1 << 30) != 0;
-                let vk = wparam as i32;
+                let repeat = (lparam.0 & 0xffff) as usize;
+                let held = lparam.0 & (1 << 30) != 0;
+                let vk = VIRTUAL_KEY(wparam.0 as u16);
 
                 let detail = if held { " (auto-repeat)" } else { "" };
-                let label = match vk {
+                let label = match vk.0 {
                     0x30..=0x39 | 0x41..=0x5A => {
                         format!("'{}'", vk as u8 as char)
                     }
@@ -130,12 +136,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     state.log.remove(0);
                 }
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
             WM_CHAR => {
                 // wparam is a UTF-16 code unit, translated from the key +
                 // layout by TranslateMessage. THIS is the message for text.
-                let unit = wparam as u32;
+                let unit = wparam.0 as u32;
                 let shown = char::from_u32(unit)
                     .map(|c| {
                         if c.is_control() {
@@ -152,17 +158,17 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     state.log.remove(0);
                 }
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
             WM_KEYUP => {
                 state
                     .log
-                    .push(format!("WM_KEYUP     {}", vk_name(wparam as i32)));
+                    .push(format!("WM_KEYUP     {}", vk_name(VIRTUAL_KEY(wparam.0 as u16))));
                 if state.log.len() > 12 {
                     state.log.remove(0);
                 }
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
             WM_SYSKEYDOWN => {
                 // Alt+key. Log it, then hand it to DefWindowProc — swallow
@@ -170,7 +176,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // working (try replacing the last line of this arm with 0!).
                 state.log.push(format!(
                     "WM_SYSKEYDOWN {} (with Alt)",
-                    vk_name(wparam as i32)
+                    vk_name(VIRTUAL_KEY(wparam.0 as u16))
                 ));
                 if state.log.len() > 12 {
                     state.log.remove(0);
@@ -187,19 +193,17 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     20,
                     0,
                     0,
-                    0,
-                    FW_NORMAL,
-                    0,
+                    0,FW_NORMAL.0,
                     0,
                     0,
-                    DEFAULT_CHARSET as u32,
-                    OUT_DEFAULT_PRECIS as u32,
-                    CLIP_DEFAULT_PRECIS as u32,
-                    CLEARTYPE_QUALITY as u32,
-                    (DEFAULT_PITCH | FF_MODERN) as u32,
+                    0,
+                    DEFAULT_CHARSET,
+                    OUT_DEFAULT_PRECIS,
+                    CLIP_DEFAULT_PRECIS,
+                    CLEARTYPE_QUALITY,(DEFAULT_PITCH.0 | FF_MODERN.0) as u32,
                     w!("Consolas"),
                 );
-                let old_font = SelectObject(hdc, font as HGDIOBJ);
+                let old_font = SelectObject(hdc, font.into());
                 _ = SetBkMode(hdc, TRANSPARENT);
 
                 for (i, line) in state.log.iter().enumerate() {
@@ -214,13 +218,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     };
                     _ = SetTextColor(hdc, color);
                     let wide = to_wide(line);
-                    _ = TextOutW(hdc, 24, y, PCWSTR::from_raw(wide.as_ptr()), -1);
+                    _ = TextOutW(hdc, 24, y, &wide[..wide.len() - 1]);
                 }
 
                 SelectObject(hdc, old_font);
-                _ = DeleteObject(font as HGDIOBJ);
+                _ = DeleteObject(font.into());
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -229,7 +233,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

@@ -26,7 +26,14 @@
 //!
 //! Run: `cargo run -p e56_modeless_dialog`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Main-window button: (re)create the modeless dialog.
 const IDC_TOGGLE: i32 = 1001;
@@ -43,35 +50,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e56_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e56_class"),
             w!("e56 · Modeless Dialog — both windows stay alive"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             480,
             300,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         // Attach state (e13 pattern) and remember the raw pointer in main:
         // the message pump below needs live access to hwnd_dialog.
@@ -79,20 +84,19 @@ fn main() {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
         let toggle = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Show / hide the modeless dialog"),
-            (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
             20,
             30,
             220,
             32,
             Some(hwnd),
-            Some(IDC_TOGGLE as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_TOGGLE as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!toggle.is_null());
+        ).expect("CreateWindowExW failed");
 
         // ---- The pump, with its new dialog line ----------------------------
         let mut message = MSG::default();
@@ -103,7 +107,7 @@ fn main() {
             // maps Enter/Esc to WM_COMMAND and dispatches — returning TRUE
             // meaning "consumed". Everything else falls through to the
             // ordinary Translate/Dispatch path.
-            if !(*state).hwnd_dialog.is_null()
+            if !(*state).hwnd_dialog.is_invalid()
                 && IsDialogMessageW((*state).hwnd_dialog, &mut message).0 != 0
             {
                 continue;
@@ -170,8 +174,8 @@ impl TemplateBuilder {
             self.word(0);
         }
     }
-    fn as_lpcdlgtemplate(&self) -> LPCDLGTEMPLATEW {
-        unsafe { self.words.as_ptr().add(self.start) as LPCDLGTEMPLATEW }
+    fn as_lpcdlgtemplate(&self) -> *const DLGTEMPLATE {
+        unsafe { self.words.as_ptr().add(self.start) as *const DLGTEMPLATE }
     }
 }
 
@@ -180,7 +184,7 @@ fn build_template() -> TemplateBuilder {
     let mut t = TemplateBuilder::new();
 
     // Header (see e55 for the field-by-field walkthrough).
-    t.dword(WS_POPUP | (WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER) as u32);
+    t.dword(WS_POPUP.0 | WS_CAPTION.0 | WS_SYSMENU.0 | DS_MODALFRAME as u32 | DS_CENTER as u32);
     t.dword(0); // dwExtendedStyle
     t.word(2); // cdit: checkbox + close button
     t.i16s(&[0, 0, 170, 70]); // x, y, cx, cy (dialog units)
@@ -191,7 +195,7 @@ fn build_template() -> TemplateBuilder {
     // Item 1: the checkbox. BS_AUTOCHECKBOX flips itself on click —
     // dialog manager included, no code needed to toggle the box art.
     t.align_dword();
-    t.dword((WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX) as u32);
+    t.dword(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_AUTOCHECKBOX as u32);
     t.dword(0);
     t.i16s(&[10, 12, 130, 10]);
     t.word(IDC_BANNER as u16);
@@ -202,7 +206,7 @@ fn build_template() -> TemplateBuilder {
 
     // Item 2: Close — destroys the modeless dialog (see dlgproc).
     t.align_dword();
-    t.dword((WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON) as u32);
+    t.dword(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_PUSHBUTTON as u32);
     t.dword(0);
     t.i16s(&[60, 40, 50, 14]);
     t.word(IDC_CLOSE as u16);
@@ -217,25 +221,25 @@ fn build_template() -> TemplateBuilder {
 // ======================================================================
 // The dialog procedure.
 // ======================================================================
-extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> INT_PTR {
+unsafe extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
     unsafe {
-        match message as i32 {
+        match message {
             WM_INITDIALOG => {
                 let _ = lparam; // dwInitParam would arrive here (e57 uses it)
                 1
             }
             WM_COMMAND => {
-                let id = (wparam & 0xffff) as u32;
-                match id as i32 {
+                let id = (wparam.0 & 0xffff) as u32;
+                match id {
                     IDC_BANNER => {
                         // Reach across to the OWNER's state: GetParent gives
                         // the window that owns this dialog, and its
                         // GWLP_USERDATA carries the same State the main
                         // wndproc sees. Two windows, one struct.
-                        if let Some(state) = state_of(GetParent(hdlg)) {
+                        if let Some(state) = state_of(GetParent(hdlg).unwrap()) {
                             state.banner =
-                                IsDlgButtonChecked(hdlg, IDC_BANNER) == BST_CHECKED as u32;
-                            _ = InvalidateRect(Some(GetParent(hdlg)), None, true);
+                                IsDlgButtonChecked(hdlg, IDC_BANNER) == BST_CHECKED.0 as u32;
+                            _ = InvalidateRect(GetParent(hdlg).ok(), None, true);
                         }
                         1
                     }
@@ -259,9 +263,9 @@ extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // HWND — so zero the stored handle now, while it's still
                 // technically valid, and repaint the owner so the banner
                 // state doesn't linger visually.
-                if let Some(state) = state_of(GetParent(hdlg)) {
-                    state.hwnd_dialog = std::ptr::null_mut();
-                    _ = InvalidateRect(Some(GetParent(hdlg)), None, true);
+                if let Some(state) = state_of(GetParent(hdlg).unwrap()) {
+                    state.hwnd_dialog = HWND(std::ptr::null_mut());
+                    _ = InvalidateRect(GetParent(hdlg).ok(), None, true);
                 }
                 0
             }
@@ -270,36 +274,35 @@ extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPA
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
-                if notification == BN_CLICKED as u32 && control_id == IDC_TOGGLE as u32 {
-                    if state.hwnd_dialog.is_null() {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
+                if notification == BN_CLICKED && control_id == IDC_TOGGLE as u32 {
+                    if state.hwnd_dialog.is_invalid() {
                         // No dialog yet: create one. Returns at once (that
                         // is what modeless MEANS) with the live HWND.
                         let dialog = CreateDialogIndirectParamW(
-                            Some(GetModuleHandleW(PCWSTR::null())),
+                            Some(GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed").into()),
                             build_template().as_lpcdlgtemplate(),
                             Some(hwnd),
                             Some(dlgproc),
                             0,
-                        );
-                        debug_assert!(!dialog.is_null());
-                        state.hwnd_dialog = dialog;
+                        ).expect("CreateDialogIndirectParamW failed");
+                                                state.hwnd_dialog = dialog;
                         _ = ShowWindow(dialog, SW_SHOWNORMAL);
                     } else {
                         // Already up: hide = destroy in this minimal app.
                         _ = DestroyWindow(state.hwnd_dialog);
                     }
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -314,18 +317,16 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = TextOutW(
                     hdc,
                     20,
-                    y,
-                    PCWSTR::from_raw(wide.as_ptr()),
-                    wide.len() as i32 - 1,
+                    y,&wide[..wide.len() - 1],
                 );
                 _ = SetBkMode(hdc, OPAQUE);
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 // Close the modeless dialog too if it's still around, so
                 // its WM_DESTROY runs before we drop the shared State.
-                if !state.hwnd_dialog.is_null() {
+                if !state.hwnd_dialog.is_invalid() {
                     _ = DestroyWindow(state.hwnd_dialog);
                 }
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -334,7 +335,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

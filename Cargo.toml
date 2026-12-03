@@ -8,19 +8,15 @@ description = "Creating a GUI Using the Windows Kernel, Basic Course."
 [workspace]
 resolver = "3"
 members = ["examples/*/*"]
-# The vendored windows-rs clone is its own cargo workspace (its crates inherit
-# dependencies from ITS root manifest). Explicitly exclude it so cargo never
-# treats it as part of this one.
-exclude = ["windows-rs"]
-
 
 [workspace.dependencies]
-# All examples depend on the vendored windows-rs clone in ./windows-rs.
+# All examples use the `windows` crate family from crates.io (0.101).
 # The `windows` crate's Win32 features are opt-in per example: each example's
-# Cargo.toml adds only the narrow features it needs (e.g. "winuser").
-windows = { git = "https://github.com/microsoft/windows-rs", rev="ac9f713" }
-windows-window = { git = "https://github.com/microsoft/windows-rs", rev="ac9f713" }
-windows-webview = { git = "https://github.com/microsoft/windows-rs", rev="ac9f713" }
+# Cargo.toml enables only the narrow namespace features it needs
+# (e.g. "Win32_UI_WindowsAndMessaging" for MessageBoxW & friends).
+windows = "0.101"
+windows-window = "0.101"
+windows-webview = "0.101"
 
 [profile.dev]
 # Debug builds are fine for tutorials; slightly optimize for smoother animation

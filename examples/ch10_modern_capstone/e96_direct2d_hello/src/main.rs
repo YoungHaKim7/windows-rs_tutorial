@@ -33,7 +33,17 @@
 //!
 //! Run: `cargo run -p e96_direct2d_hello`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Direct2D::*,
+    Win32::Graphics::Direct2D::Common::*,
+    Win32::Graphics::Dxgi::Common::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::Com::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 // NOTE on paths: in this crate version the feature modules are re-exported
 // FLAT under Win32 — ID2D1Factory et al. arrive via the `Win32::*` glob
@@ -52,7 +62,7 @@ fn main() {
         // re-entrant message pumping under the hood. MULTITHREADED is for
         // worker threads or headless rendering. Failures other than
         // S_FALSE ("already initialized on this thread") we treat as fatal.
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED as u32)
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED)
             .ok()
             .expect("CoInitializeEx");
 
@@ -71,37 +81,35 @@ fn main() {
         .expect("D2D1CreateFactory");
         let factory: ID2D1Factory = Interface::from_raw(raw);
 
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
             // No background brush on purpose: D2D clears the whole client
             // area itself, and letting GDI also erase would just flicker.
-            hbrBackground: 0 as HBRUSH,
+            hbrBackground: HBRUSH(0 as _),
             lpszClassName: w!("e96_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e96_class"),
             w!("e96 \u{b7} Direct2D Hello \u{2014} DC render target"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             480,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::new(State {
             factory,
@@ -148,13 +156,13 @@ unsafe fn create_target(factory: &ID2D1Factory) -> Result<ID2D1DCRenderTarget> {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -170,7 +178,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         Err(e) => {
                             println!("CreateDCRenderTarget failed: {e}");
                             _ = EndPaint(hwnd, &ps);
-                            return 0;
+                            return LRESULT(0);
                         }
                     }
                 }
@@ -180,7 +188,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // and both change when the window is resized.
                 if target.BindDC(hdc, &rect).is_err() {
                     _ = EndPaint(hwnd, &ps);
-                    return 0;
+                    return LRESULT(0);
                 }
 
                 let w = (rect.right - rect.left) as f32;
@@ -254,9 +262,9 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 e2.radiusY = w.min(h) * 0.20;
                 target.DrawEllipse(&e2, &coral, 6.0, None);
 
-                // A rectangle tying them together. D2D1_RECT_F is the f32
+                // A rectangle tying them together. D2D_RECT_F is the f32
                 // cousin of windef's RECT — l/t/r/b, not left/top/right/bottom.
-                let band = D2D1_RECT_F {
+                let band = D2D_RECT_F {
                     left: w * 0.18,
                     top: h * 0.78,
                     right: w * 0.82,
@@ -274,7 +282,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             WM_DESTROY => {
@@ -284,7 +292,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

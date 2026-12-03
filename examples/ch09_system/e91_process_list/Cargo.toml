@@ -9,4 +9,10 @@ description.workspace = true
 [dependencies.windows]
 workspace = true
 # "tlhelp32" = the Tool Help snapshot family; "handleapi" = CloseHandle.
-features = ["winuser", "libloaderapi", "tlhelp32", "handleapi"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+]

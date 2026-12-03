@@ -10,4 +10,11 @@ description.workspace = true
 workspace = true
 # "commctrl" provides the trackbar class (msctls_trackbar32) + TBM_/TBS_,
 # "wingdi" the GDI painting underneath the alpha.
-features = ["winuser", "libloaderapi", "wingdi", "commctrl"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Controls",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+]

@@ -29,7 +29,14 @@
 //!
 //! Run: `cargo run -p e68_subclassing`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Shell::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Control id of the subclassed hex edit.
 const IDC_HEX: i32 = 1002;
@@ -48,35 +55,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e68_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e68_class"),
             w!("e68 · Subclassing — an EDIT that only accepts hex"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             300,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -86,40 +91,38 @@ fn main() {
         // swallows every non-digit keystroke for you. Convenient — but the
         // alphabet is hard-wired to decimal digits, and that is all you get.
         let decimal = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("EDIT"),
             w!("123"),
-            (WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL | ES_NUMBER) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_BORDER.0 | ES_AUTOHSCROLL as u32 | ES_NUMBER as u32),
             20,
             60,
             500,
             28,
             Some(hwnd),
-            Some(1001usize as HMENU),
-            Some(instance),
+            Some(HMENU(1001usize as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!decimal.is_null());
+        ).expect("CreateWindowExW failed");
 
         // ---- Edit #2: the subclassed way ----------------------------------
         // A perfectly ordinary edit. The hex filter is NOT a style — it is
         // our code, sitting between the message loop and the edit's real
         // wndproc.
         let hex = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("EDIT"),
             w!("deadbeef"),
-            (WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_BORDER.0 | ES_AUTOHSCROLL as u32),
             20,
             120,
             500,
             28,
             Some(hwnd),
-            Some(IDC_HEX as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_HEX as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hex.is_null());
+        ).expect("CreateWindowExW failed");
 
         // Install the subclass. uidsubclass is our id, dwrefdata (here 0) is
         // a free context value delivered to every subclass call — the
@@ -150,7 +153,8 @@ fn to_wide(value: &str) -> Vec<u16> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 /// The subclass procedure — a wndproc with two extra trailing parameters.
@@ -172,8 +176,8 @@ unsafe extern "system" fn hex_edit_proc(
         // WM_CHAR arrives AFTER TranslateMessage turned a key press into a
         // character, so wparam is the CHARACTER code (not a virtual key).
         // This is the natural interception point for input filtering.
-        if message == WM_CHAR as u32 {
-            let ch = wparam as u16;
+        if message == WM_CHAR {
+            let ch = wparam.0 as u16;
             // Byte-literal ranges are u8, so widen the endpoints explicitly.
             let allowed = (b'0' as u16..=b'9' as u16).contains(&ch)
                 || (b'a' as u16..=b'f' as u16).contains(&ch)
@@ -184,9 +188,9 @@ unsafe extern "system" fn hex_edit_proc(
                 // the character. (Beeper niceties like MessageBeep left out.)
                 if let Some(state) = state_of(GetParent(hwnd)) {
                     state.rejected += 1;
-                    _ = InvalidateRect(Some(GetParent(hwnd)), None, true);
+                    _ = InvalidateRect(GetParent(hwnd).ok(), None, true);
                 }
-                return 0;
+                return LRESULT(0);
             }
         }
         // Everything else (including the ALLOWED characters: painting,
@@ -195,13 +199,13 @@ unsafe extern "system" fn hex_edit_proc(
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -209,17 +213,17 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0x30, 0x30, 0x30));
                 let wide = to_wide("ES_NUMBER edit — decimal digits only (built-in):");
-                _ = TextOutW(hdc, 20, 38, PCWSTR::from_raw(wide.as_ptr()), -1);
+                _ = TextOutW(hdc, 20, 38, &wide[..wide.len() - 1]);
                 let wide = to_wide("Subclassed edit — hex [0-9a-fA-F] only (our code):");
-                _ = TextOutW(hdc, 20, 98, PCWSTR::from_raw(wide.as_ptr()), -1);
+                _ = TextOutW(hdc, 20, 98, &wide[..wide.len() - 1]);
 
                 _ = SetTextColor(hdc, rgb(0xA0, 0x30, 0x30));
                 let report = format!("characters rejected by the subclass: {}", state.rejected);
                 let wide = to_wide(&report);
-                _ = TextOutW(hdc, 20, 170, PCWSTR::from_raw(wide.as_ptr()), -1);
+                _ = TextOutW(hdc, 20, 170, &wide[..wide.len() - 1]);
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 // Un-stack our subclass before the child dies. Pass the
@@ -227,7 +231,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // this leaks the slot until the window is destroyed anyway —
                 // but explicit removal is the habit that scales to
                 // subclassing windows you don't own.
-                if !state.hwnd_hex.is_null() {
+                if !state.hwnd_hex.is_invalid() {
                     _ = RemoveWindowSubclass(state.hwnd_hex, Some(hex_edit_proc), HEX_SUBCLASS_ID);
                 }
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -236,7 +240,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

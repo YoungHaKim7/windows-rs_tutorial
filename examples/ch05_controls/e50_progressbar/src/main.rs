@@ -18,7 +18,14 @@
 //!
 //! Run: `cargo run -p e50_progressbar`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Timer id — WM_TIMER's wparam tells you which timer fired.
 const TIMER_ID: usize = 1;
@@ -43,39 +50,37 @@ fn main() {
         // been asked to provide it.
         let icc = INITCOMMONCONTROLSEX {
             dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
-            dwICC: ICC_PROGRESS_CLASS as u32,
+            dwICC: ICC_PROGRESS_CLASS,
         };
         _ = InitCommonControlsEx(&icc);
 
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e50_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e50_class"),
             w!("e50 · Progress Bars — determinate and marquee"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             480,
             240,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -85,24 +90,23 @@ fn main() {
         // literal works the same way and matches how we name the other
         // comctl32 classes in this chapter.
         let bar1 = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("msctls_progress32"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE) as u32,
+            WS_CHILD | WS_VISIBLE,
             20,
             40,
             420,
             24,
             Some(hwnd),
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!bar1.is_null());
+        ).expect("CreateWindowExW failed");
 
         // Configure by message, as with every control:
-        SendMessageW(bar1, PBM_SETRANGE32 as u32, 0, 100); // min in wparam, max in lparam
-        SendMessageW(bar1, PBM_SETSTEP as u32, 0, 5); // each PBM_STEPIT advances 5
+        SendMessageW(bar1, PBM_SETRANGE32,None,Some(LPARAM(100))); // min in wparam, max in lparam
+        SendMessageW(bar1, PBM_SETSTEP,None,Some(LPARAM(5))); // each PBM_STEPIT advances 5
         // (PBM_SETSTEP's step rides in lparam; wparam is unused.)
 
         // ---- Bar 2: marquee (we don't know the fraction) -------------------
@@ -111,21 +115,20 @@ fn main() {
         // PBM_SETMARQUEE(TRUE, elapsed_ms). The 30 ms here is the per-frame
         // time: smaller = smoother/faster crawl.
         let bar2 = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("msctls_progress32"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE | PBS_MARQUEE) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | PBS_MARQUEE as u32),
             20,
             120,
             420,
             24,
             Some(hwnd),
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!bar2.is_null());
-        SendMessageW(bar2, PBM_SETMARQUEE as u32, 1, 30); // TRUE, 30 ms
+        ).expect("CreateWindowExW failed");
+        SendMessageW(bar2, PBM_SETMARQUEE,Some(WPARAM(1)),Some(LPARAM(30))); // TRUE, 30 ms
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_determinate = bar1;
@@ -154,30 +157,30 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_TIMER => {
-                if wparam == TIMER_ID {
+                if wparam.0 == TIMER_ID {
                     // Advance one step. At the top of the range the bar
                     // wraps back to the minimum on its own — PBM_STEPIT is
                     // modulo its range, which suits a demo nicely.
-                    SendMessageW(state.hwnd_determinate, PBM_STEPIT as u32, 0, 0);
+                    SendMessageW(state.hwnd_determinate, PBM_STEPIT,None,None);
 
                     // Ask the bar where it is (don't track it yourself) and
                     // mirror it into the caption. Single source of truth:
                     // the control.
-                    let pos = SendMessageW(state.hwnd_determinate, PBM_GETPOS as u32, 0, 0) as i32;
+                    let pos = SendMessageW(state.hwnd_determinate, PBM_GETPOS,None,None).0 as i32;
                     _ = SetWindowTextW(
                         hwnd,
                         &HSTRING::from(format!("e50 · Progress Bars — {pos}%")),
                     );
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -196,21 +199,17 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = TextOutW(
                     hdc,
                     20,
-                    16,
-                    PCWSTR::from_raw(l1.as_ptr()),
-                    l1.len() as i32 - 1,
+                    16,&l1[..l1.len() - 1],
                 );
                 _ = TextOutW(
                     hdc,
                     20,
-                    96,
-                    PCWSTR::from_raw(l2.as_ptr()),
-                    l2.len() as i32 - 1,
+                    96,&l2[..l2.len() - 1],
                 );
                 _ = SetBkMode(hdc, OPAQUE);
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 _ = KillTimer(Some(hwnd), TIMER_ID); // tidy: timers are resources
@@ -220,7 +219,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

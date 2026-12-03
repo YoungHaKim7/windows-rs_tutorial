@@ -21,7 +21,15 @@
 //!
 //! Run: `cargo run -p e81_todo_complete`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDC_ENTRY: usize = 1001;
 const IDC_ADD: usize = 1002;
@@ -54,20 +62,19 @@ fn main() {
         // Status bar is a common control — register its classes.
         let icc = INITCOMMONCONTROLSEX {
             dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
-            dwICC: ICC_BAR_CLASSES as u32,
+            dwICC: ICC_BAR_CLASSES,
         };
         _ = InitCommonControlsEx(&icc);
 
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e81_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -84,21 +91,20 @@ fn main() {
         }));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e81_class"),
             w!("e81 · Todo (complete) — double-click toggles"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             500,
             440,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -132,9 +138,9 @@ fn wide_to_string(buf: &[u16]) -> String {
 unsafe fn refill_list(hwnd: HWND) {
     unsafe {
         let Some(state) = state_of(hwnd) else { return };
-        let list = GetDlgItem(Some(hwnd), IDC_LIST as i32);
+        let list = GetDlgItem(Some(hwnd), IDC_LIST as i32).unwrap();
 
-        SendMessageW(list, LB_RESETCONTENT as u32, 0, 0);
+        SendMessageW(list, LB_RESETCONTENT,None,None);
         state.shown.clear();
 
         let filter = state.filter.unwrap_or(Filter::All);
@@ -152,7 +158,7 @@ unsafe fn refill_list(hwnd: HWND) {
                     format!("[ ] {text}")
                 };
                 let wide = to_wide(&label);
-                SendMessageW(list, LB_ADDSTRING as u32, 0, wide.as_ptr() as LPARAM);
+                SendMessageW(list, LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
                 state.shown.push(i); // row r shows items[shown[r]]
             }
         }
@@ -168,10 +174,10 @@ unsafe fn update_status(hwnd: HWND) {
         let Some(state) = state_of(hwnd) else { return };
         let total = state.items.len();
         let done = state.items.iter().filter(|(_, d)| *d).count();
-        let status = GetDlgItem(Some(hwnd), IDC_STATUS as i32);
-        if !status.is_null() {
+        let status = GetDlgItem(Some(hwnd), IDC_STATUS as i32).unwrap();
+        if !status.is_invalid() {
             let wide = to_wide(&format!("{done} done / {total} total"));
-            SendMessageW(status, SB_SETTEXTW as u32, 0, wide.as_ptr() as LPARAM);
+            SendMessageW(status, SB_SETTEXTW,None,Some(LPARAM(wide.as_ptr() as isize)));
         }
     }
 }
@@ -183,144 +189,137 @@ unsafe fn layout(hwnd: HWND) {
 
         // The status bar sizes itself; WM_SIZE just forwards (SB_resize
         // message = WM_SIZE to the bar itself).
-        let status = GetDlgItem(Some(hwnd), IDC_STATUS as i32);
-        if !status.is_null() {
+        let status = GetDlgItem(Some(hwnd), IDC_STATUS as i32).unwrap();
+        if !status.is_invalid() {
             _ = MoveWindow(status, 0, rc.bottom - 24, rc.right, 24, true);
         }
-        let list = GetDlgItem(Some(hwnd), IDC_LIST as i32);
-        if !list.is_null() {
+        let list = GetDlgItem(Some(hwnd), IDC_LIST as i32).unwrap();
+        if !list.is_invalid() {
             _ = MoveWindow(list, 12, 52, rc.right - 24, rc.bottom - 52 - 32, true);
         }
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let instance = (*cs).hInstance;
 
                 // Menus: View (radio-style filters) + File (Clear done).
-                let bar = CreateMenu();
-                let file_menu = CreatePopupMenu();
+                let bar = CreateMenu().expect("CreateMenu failed");
+                let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
                 _ = AppendMenuW(
                     file_menu,
-                    MF_STRING as u32,
+                    MF_STRING,
                     IDM_CLEAR_DONE,
                     w!("Clear &done"),
                 );
-                _ = AppendMenuW(bar, MF_POPUP as u32, file_menu as usize, w!("&File"));
+                _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
 
-                let view_menu = CreatePopupMenu();
-                _ = AppendMenuW(view_menu, MF_STRING as u32, IDM_ALL, w!("&All"));
-                _ = AppendMenuW(view_menu, MF_STRING as u32, IDM_OPEN, w!("Only &open"));
-                _ = AppendMenuW(view_menu, MF_STRING as u32, IDM_DONE, w!("Only &done"));
-                _ = AppendMenuW(bar, MF_POPUP as u32, view_menu as usize, w!("&View"));
+                let view_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
+                _ = AppendMenuW(view_menu, MF_STRING, IDM_ALL, w!("&All"));
+                _ = AppendMenuW(view_menu, MF_STRING, IDM_OPEN, w!("Only &open"));
+                _ = AppendMenuW(view_menu, MF_STRING, IDM_DONE, w!("Only &done"));
+                _ = AppendMenuW(bar, MF_POPUP,view_menu.0 as usize, w!("&View"));
                 _ = SetMenu(hwnd, Some(bar));
                 // Radio-dot the default filter — the menu IS view state.
                 _ = CheckMenuRadioItem(
                     view_menu,
                     IDM_ALL as u32,
                     IDM_DONE as u32,
-                    IDM_ALL as u32,
-                    MF_BYCOMMAND as u32,
+                    IDM_ALL as u32,MF_BYCOMMAND.0,
                 );
 
                 let entry = CreateWindowExW(
-                    WS_EX_CLIENTEDGE as u32,
+                    WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!(""),
-                    (WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | ES_AUTOHSCROLL as u32),
                     12,
                     14,
                     330,
                     26,
                     Some(hwnd),
-                    Some(IDC_ENTRY as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_ENTRY as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!entry.is_null());
+                ).expect("CreateWindowExW failed");
                 let add = CreateWindowExW(
-                    0,
+                    WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!("Add"),
-                    (WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_DEFPUSHBUTTON as u32),
                     352,
                     14,
                     80,
                     26,
                     Some(hwnd),
-                    Some(IDC_ADD as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_ADD as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!add.is_null());
+                ).expect("CreateWindowExW failed");
                 let list = CreateWindowExW(
-                    WS_EX_CLIENTEDGE as u32,
+                    WS_EX_CLIENTEDGE,
                     w!("LISTBOX"),
                     w!(""),
-                    (WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_VSCROLL.0 | LBS_NOTIFY as u32),
                     0,
                     0,
                     0,
                     0, // sized in layout()
                     Some(hwnd),
-                    Some(IDC_LIST as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_LIST as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!list.is_null());
+                ).expect("CreateWindowExW failed");
 
                 // STATUSCLASSNAMEW = "msctls_statusbar32" (e53).
                 let status = CreateWindowExW(
-                    0,
+                    WINDOW_EX_STYLE(0),
                     STATUSCLASSNAMEW,
                     w!(""),
-                    (WS_CHILD | WS_VISIBLE) as u32,
+                    WS_CHILD | WS_VISIBLE,
                     0,
                     0,
                     0,
                     0,
                     Some(hwnd),
-                    Some(IDC_STATUS as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_STATUS as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!status.is_null());
+                ).expect("CreateWindowExW failed");
 
                 layout(hwnd);
                 refill_list(hwnd);
                 _ = SetFocus(Some(entry));
-                0
+                LRESULT(0)
             }
 
             WM_SIZE => {
                 layout(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as i32;
-                let id = wparam & 0xffff;
+                let notification = ((wparam.0 >> 16) & 0xffff) as i32;
+                let id = wparam.0 & 0xffff;
 
                 match id {
                     IDC_ADD if notification == BN_CLICKED => {
-                        let entry = GetDlgItem(Some(hwnd), IDC_ENTRY as i32);
-                        let len = SendMessageW(entry, WM_GETTEXTLENGTH as u32, 0, 0) as usize;
+                        let entry = GetDlgItem(Some(hwnd), IDC_ENTRY as i32).unwrap();
+                        let len = SendMessageW(entry, WM_GETTEXTLENGTH,None,None).0 as usize;
                         let mut buf = vec![0u16; len + 1];
                         SendMessageW(
                             entry,
-                            WM_GETTEXT as u32,
-                            buf.len() as WPARAM,
-                            buf.as_mut_ptr() as LPARAM,
+                            WM_GETTEXT,Some(WPARAM(buf.len())),Some(LPARAM(buf.as_mut_ptr() as isize)),
                         );
                         _ = SetWindowTextW(entry, w!(""));
                         let text = wide_to_string(&buf).trim().to_string();
@@ -331,13 +330,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             refill_list(hwnd);
                         }
                         _ = SetFocus(Some(GetDlgItem(Some(hwnd), IDC_ENTRY as i32)));
-                        0
+                        LRESULT(0)
                     }
 
                     // Double-click = toggle. LBN_DBLCLK needs LBS_NOTIFY.
                     IDC_LIST if notification == LBN_DBLCLK => {
-                        let list = GetDlgItem(Some(hwnd), IDC_LIST as i32);
-                        let sel = SendMessageW(list, LB_GETCURSEL as u32, 0, 0) as i32;
+                        let list = GetDlgItem(Some(hwnd), IDC_LIST as i32).unwrap();
+                        let sel = SendMessageW(list, LB_GETCURSEL,None,None).0 as i32;
                         if sel >= 0 {
                             if let Some(state) = state_of(hwnd)
                                 && let Some(&actual) = state.shown.get(sel as usize)
@@ -348,7 +347,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             }
                             refill_list(hwnd);
                         }
-                        0
+                        LRESULT(0)
                     }
 
                     IDM_ALL | IDM_OPEN | IDM_DONE => {
@@ -367,11 +366,10 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             view_menu,
                             IDM_ALL as u32,
                             IDM_DONE as u32,
-                            id as u32,
-                            MF_BYCOMMAND as u32,
+                            id as u32,MF_BYCOMMAND.0,
                         );
                         refill_list(hwnd);
-                        0
+                        LRESULT(0)
                     }
 
                     IDM_CLEAR_DONE => {
@@ -379,7 +377,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             state.items.retain(|(_, done)| !done);
                         }
                         refill_list(hwnd);
-                        0
+                        LRESULT(0)
                     }
 
                     _ => DefWindowProcW(hwnd, message, wparam, lparam),
@@ -397,7 +395,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

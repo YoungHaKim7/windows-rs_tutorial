@@ -10,4 +10,10 @@ description.workspace = true
 workspace = true
 # "commdlg" (comdlg32.dll) provides GetOpenFileNameW, OPENFILENAMEW and
 # the OFN_* flags.
-features = ["winuser", "libloaderapi", "commdlg"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_WindowsAndMessaging",
+]

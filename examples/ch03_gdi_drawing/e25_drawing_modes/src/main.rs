@@ -25,7 +25,13 @@
 //!
 //! Run: `cargo run -p e25_drawing_modes`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// The crosshair only needs to remember where it currently is, so the
 /// next move can erase it there. (None = not currently on screen.)
@@ -36,35 +42,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e25_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e25_class"),
             w!("e25 · XOR Crosshair (move the mouse)"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             400,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -85,8 +89,8 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn mouse_pos(lparam: LPARAM) -> (i32, i32) {
-    let x = (lparam & 0xffff) as i16 as i32;
-    let y = ((lparam >> 16) & 0xffff) as i16 as i32;
+    let x = (lparam.0 & 0xffff) as i16 as i32;
+    let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
     (x, y)
 }
 
@@ -101,13 +105,13 @@ unsafe fn draw_crosshair(hdc: HDC, at: (i32, i32), size: (i32, i32)) {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_MOUSEMOVE => {
                 let pos = mouse_pos(lparam);
                 if state.last != Some(pos) {
@@ -139,7 +143,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // persistent document to keep consistent; XOR feedback
                     // is for transient UI on top of a static background.
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 // A fresh WM_PAINT means the backdrop was redrawn — the
@@ -155,7 +159,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // A busy backdrop proves XOR preserves what's underneath:
                 // stare at where the crosshair passed and see it intact.
                 let pen = CreatePen(PS_SOLID, 1, rgb(0xC8, 0xD8, 0xC8));
-                let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+                let old_pen = SelectObject(hdc, pen.into());
                 for x in (0..rc.right).step_by(24) {
                     _ = MoveToEx(hdc, x, 0, None);
                     _ = LineTo(hdc, x, rc.bottom);
@@ -165,20 +169,18 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     _ = LineTo(hdc, rc.right, y);
                 }
                 SelectObject(hdc, old_pen);
-                _ = DeleteObject(pen as HGDIOBJ);
+                _ = DeleteObject(pen.into());
 
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0x40, 0x40, 0x40));
                 _ = TextOutW(
                     hdc,
                     12,
-                    10,
-                    w!("R2_NOT crosshair — move the mouse; the grid heals itself"),
-                    -1,
+                    10,w!("R2_NOT crosshair — move the mouse; the grid heals itself").as_wide(),
                 );
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -187,7 +189,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }
@@ -195,5 +197,6 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }

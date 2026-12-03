@@ -14,7 +14,14 @@
 //!
 //! Run: `cargo run -p e46_radio_buttons`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDC_APPLY: i32 = 1004;
 const IDC_RADIO_BASE: i32 = 1011; // 1011 = sky, 1012 = moss, 1013 = plum
@@ -27,35 +34,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e46_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e46_class"),
             w!("e46 · Radio Buttons — pick a color, then Apply"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             420,
             300,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -79,7 +84,7 @@ fn main() {
             };
             let wide = to_wide(label);
             radios[i] = CreateWindowExW(
-                0,
+                WINDOW_EX_STYLE(0),
                 w!("BUTTON"),
                 PCWSTR::from_raw(wide.as_ptr()),
                 style as u32,
@@ -88,34 +93,33 @@ fn main() {
                 120,
                 24,
                 Some(hwnd),
-                Some((IDC_RADIO_BASE + i as i32) as usize as HMENU),
-                Some(instance),
+                Some(HMENU(IDC_RADIO_BASE + i as i32 as _)),
+                Some(instance.into()),
                 None,
-            );
+            ).expect("CreateWindowExW failed");
             debug_assert!(!radios[i].is_null());
         }
 
         // "Apply" — note WS_GROUP on a push button: it closes the radio
         // group above. This is the detail everyone forgets.
         let hwnd_apply = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Apply"),
-            (WS_CHILD | WS_VISIBLE | WS_GROUP | BS_PUSHBUTTON | WS_TABSTOP) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_GROUP.0 | BS_PUSHBUTTON as u32 | WS_TABSTOP.0),
             24,
             120,
             120,
             28,
             Some(hwnd),
-            Some(IDC_APPLY as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_APPLY as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd_apply.is_null());
+        ).expect("CreateWindowExW failed");
         let _ = hwnd_apply;
 
         // Check the first radio so the group starts in a defined state.
-        SendMessageW(radios[0], BM_SETCHECK as u32, BST_CHECKED as usize, 0);
+        SendMessageW(radios[0], BM_SETCHECK,Some(WPARAM(BST_CHECKED as usize)),None);
 
         if let Some(s) = state_of(hwnd) {
             s.radios = radios;
@@ -135,7 +139,8 @@ fn to_wide(value: &str) -> Vec<u16> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
@@ -145,17 +150,17 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
-                if notification == BN_CLICKED as u32 && control_id == IDC_APPLY as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
+                if notification == BN_CLICKED && control_id == IDC_APPLY as u32 {
                     // Radios are "commit later" controls: ignore every click,
                     // scan the whole group once when the user applies.
                     // (BM_GETCHECK is the same message the checkbox used in
@@ -166,14 +171,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         rgb(0xBD, 0x86, 0xB8), // Plum
                     ];
                     for (radio, color) in state.radios.iter().zip(palette) {
-                        if SendMessageW(*radio, BM_GETCHECK as u32, 0, 0) as i32 == BST_CHECKED {
+                        if SendMessageW(*radio, BM_GETCHECK,None,None).0 as i32 == BST_CHECKED {
                             state.color = color;
                         }
                     }
                     // Repaint the whole client in the chosen color.
                     _ = InvalidateRect(Some(hwnd), None, true);
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -186,10 +191,10 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 rect.top = 170; // leave the controls' half alone
                 let brush = CreateSolidBrush(state.color);
                 _ = FillRect(hdc, &rect, brush);
-                _ = DeleteObject(brush as HGDIOBJ);
+                _ = DeleteObject(brush.into());
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -198,7 +203,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

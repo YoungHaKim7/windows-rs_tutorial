@@ -22,7 +22,13 @@
 //!
 //! Run: `cargo run -p e36_dynamic_menu`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const ID_ADD_RECENT: usize = 4001;
 const ID_FIRST_RECENT: usize = 4100; // generated ids start here
@@ -39,54 +45,51 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e36_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e36_class"),
             w!("e36 · Dynamic Menu — a Recent list that grows"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             620,
             400,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         // ---- Menu: File owns the action item and the Recent submenu ----
-        let bar = CreateMenu();
-        let file_menu = CreatePopupMenu();
+        let bar = CreateMenu().expect("CreateMenu failed");
+        let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         _ = AppendMenuW(
             file_menu,
-            MF_STRING as u32,
+            MF_STRING,
             ID_ADD_RECENT,
             w!("&Add recent item"),
         );
-        _ = AppendMenuW(file_menu, MF_SEPARATOR as u32, 0, w!(""));
-        let recent_menu = CreatePopupMenu(); // starts empty — it fills at runtime
+        _ = AppendMenuW(file_menu, MF_SEPARATOR, 0, w!(""));
+        let recent_menu = CreatePopupMenu().expect("CreatePopupMenu failed"); // starts empty — it fills at runtime
         _ = AppendMenuW(
             file_menu,
-            MF_POPUP as u32,
-            recent_menu as usize,
+            MF_POPUP,recent_menu.0 as usize,
             w!("&Recent"),
         );
-        _ = AppendMenuW(bar, MF_POPUP as u32, file_menu as usize, w!("&File"));
+        _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
         _ = SetMenu(hwnd, Some(bar));
 
         let state = Box::into_raw(Box::new(State {
@@ -113,22 +116,23 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let id = wparam & 0xffff;
+                let id = wparam.0 & 0xffff;
 
                 if id == ID_ADD_RECENT {
                     // Evict before append: position 0 is the OLDEST entry
@@ -136,7 +140,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // MF_BYPOSITION says "the first argument is an index,
                     // not an id" — with MF_BYCOMMAND it would be an id.
                     if state.recents.len() == CAP {
-                        _ = RemoveMenu(state.recent_menu, 0, MF_BYPOSITION as u32);
+                        _ = RemoveMenu(state.recent_menu, 0, MF_BYPOSITION);
                         state.recents.remove(0);
                     }
 
@@ -148,7 +152,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // converts from our runtime-built name.
                     _ = AppendMenuW(
                         state.recent_menu,
-                        MF_STRING as u32,
+                        MF_STRING,
                         id,
                         &HSTRING::from(&label),
                     );
@@ -161,14 +165,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     _ = DrawMenuBar(hwnd);
 
                     _ = InvalidateRect(Some(hwnd), None, true);
-                    0
+                    LRESULT(0)
                 } else if id > ID_FIRST_RECENT && id <= ID_FIRST_RECENT + state.counter as usize {
                     // One of the generated recents: find its label.
                     if let Some((_, label)) = state.recents.iter().find(|(rid, _)| *rid == id) {
                         state.picked = Some(label.clone());
                         _ = InvalidateRect(Some(hwnd), None, true);
                     }
-                    0
+                    LRESULT(0)
                 } else {
                     DefWindowProcW(hwnd, message, wparam, lparam)
                 }
@@ -186,7 +190,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 let head = format!("Recent submenu holds {count} of {CAP} items");
                 let wide = to_wide(&head);
                 _ = SetTextColor(hdc, rgb(0x20, 0x40, 0x80));
-                _ = TextOutW(hdc, 20, 20, PCWSTR::from_raw(wide.as_ptr()), -1);
+                _ = TextOutW(hdc, 20, 20, &wide[..wide.len() - 1]);
 
                 // The list itself, oldest at top (matching menu order).
                 _ = SetTextColor(hdc, rgb(0x40, 0x40, 0x40));
@@ -195,9 +199,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     _ = TextOutW(
                         hdc,
                         20,
-                        52 + i as i32 * 24,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        52 + i as i32 * 24,&wide[..wide.len() - 1],
                     );
                 }
 
@@ -206,11 +208,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     let line = format!("opened: {picked}");
                     let wide = to_wide(&line);
                     _ = SetTextColor(hdc, rgb(0xB0, 0x30, 0x30));
-                    _ = TextOutW(hdc, 20, rc.bottom - 40, PCWSTR::from_raw(wide.as_ptr()), -1);
+                    _ = TextOutW(hdc, 20, rc.bottom - 40, &wide[..wide.len() - 1]);
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -219,7 +221,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

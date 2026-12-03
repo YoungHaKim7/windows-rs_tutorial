@@ -17,23 +17,29 @@
 //!
 //! Run: `cargo run -p e17_hit_testing`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const CAPTION_HEIGHT: i32 = 40; // our hand-painted title strip
 const CLOSE_WIDTH: i32 = 48; // the X box at its right end
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e17_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -41,20 +47,19 @@ fn main() {
         // WS_POPUP = no caption, no border, no system menu. (It happens to
         // be a u32 constant in this crate, unlike most WS_* values.)
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e17_class"),
             w!("e17 · Hit Testing"),
-            WS_POPUP | WS_VISIBLE as u32,
+            WS_POPUP | WS_VISIBLE,
             240,
             200,
             560,
             300,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -65,8 +70,8 @@ fn main() {
 }
 
 fn mouse_pos(lparam: LPARAM) -> (i32, i32) {
-    let x = (lparam & 0xffff) as i16 as i32;
-    let y = ((lparam >> 16) & 0xffff) as i16 as i32;
+    let x = (lparam.0 & 0xffff) as i16 as i32;
+    let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
     (x, y)
 }
 
@@ -79,9 +84,9 @@ unsafe fn in_close_box(hwnd: HWND, x: i32, y: i32) -> bool {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCHITTEST => {
                 // lparam holds SCREEN coordinates here. Convert to client
                 // space so we can compare against our own layout.
@@ -106,13 +111,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 if in_close_box(hwnd, x, y) {
                     _ = DestroyWindow(hwnd);
                 }
-                0
+                LRESULT(0)
             }
             WM_KEYDOWN => {
-                if wparam as i32 == VK_ESCAPE {
+                if wparam.0 as i32 == VK_ESCAPE {
                     _ = DestroyWindow(hwnd);
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -129,8 +134,8 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 FillRect(hdc, &strip, GetSysColorBrush(COLOR_HIGHLIGHT));
 
                 _ = SetBkMode(hdc, TRANSPARENT);
-                _ = SetTextColor(hdc, 0x00FF_FFFF); // white (0x00BBGGRR)
-                _ = TextOutW(hdc, 14, 11, w!("Drag me — I answer HTCAPTION"), -1);
+                _ = SetTextColor(hdc, COLORREF(0x00FF_FFFF)); // white (0x00BBGGRR)
+                _ = TextOutW(hdc, 14, 11,w!("Drag me — I answer HTCAPTION").as_wide());
 
                 // The close box: a darker patch with an X.
                 let close = RECT {
@@ -140,32 +145,28 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     bottom: CAPTION_HEIGHT,
                 };
                 FillRect(hdc, &close, GetSysColorBrush(COLOR_WINDOWTEXT));
-                _ = TextOutW(hdc, close.left + 19, 11, w!("X"), -1);
+                _ = TextOutW(hdc, close.left + 19, 11,w!("X").as_wide());
 
                 // Body text, plus a 1px frame since WS_POPUP has no border.
-                _ = SetTextColor(hdc, 0x0000_0000);
+                _ = SetTextColor(hdc, COLORREF(0x0000_0000));
                 _ = TextOutW(
                     hdc,
                     14,
-                    CAPTION_HEIGHT + 20,
-                    w!("The area below the strip answers HTCLIENT: no dragging here."),
-                    -1,
+                    CAPTION_HEIGHT + 20,w!("The area below the strip answers HTCLIENT: no dragging here.").as_wide(),
                 );
                 _ = TextOutW(
                     hdc,
                     14,
-                    CAPTION_HEIGHT + 48,
-                    w!("Esc or the X box closes the window."),
-                    -1,
+                    CAPTION_HEIGHT + 48,w!("Esc or the X box closes the window.").as_wide(),
                 );
                 FrameRect(hdc, &rect, GetSysColorBrush(COLOR_WINDOWTEXT));
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

@@ -24,7 +24,15 @@
 //!
 //! Run: `cargo run -p e57_dialog_controls`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemServices::*,
+    Win32::UI::Controls::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Main-window button that opens Settings.
 const IDC_SETTINGS: i32 = 1001;
@@ -50,54 +58,51 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e57_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e57_class"),
             w!("e57 · Settings Dialog — the canonical pattern"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             520,
             300,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
         let settings = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Settings..."),
-            (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
             20,
             30,
             110,
             32,
             Some(hwnd),
-            Some(IDC_SETTINGS as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_SETTINGS as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!settings.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -115,7 +120,8 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -126,7 +132,7 @@ unsafe fn window_text(hwnd: HWND) -> String {
     unsafe {
         let len = GetWindowTextLengthW(hwnd);
         let mut buf = vec![0u16; len as usize + 1];
-        let copied = GetWindowTextW(hwnd, PWSTR(buf.as_mut_ptr()), buf.len() as i32);
+        let copied = GetWindowTextW(hwnd,&mut buf);
         String::from_utf16_lossy(&buf[..copied.max(0) as usize])
     }
 }
@@ -174,8 +180,8 @@ impl TemplateBuilder {
             self.word(0);
         }
     }
-    fn as_lpcdlgtemplate(&self) -> LPCDLGTEMPLATEW {
-        unsafe { self.words.as_ptr().add(self.start) as LPCDLGTEMPLATEW }
+    fn as_lpcdlgtemplate(&self) -> *const DLGTEMPLATE {
+        unsafe { self.words.as_ptr().add(self.start) as *const DLGTEMPLATE }
     }
 }
 
@@ -203,7 +209,7 @@ fn item(
 fn build_template() -> TemplateBuilder {
     let mut t = TemplateBuilder::new();
 
-    t.dword(WS_POPUP | (WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER) as u32);
+    t.dword(WS_POPUP.0 | WS_CAPTION.0 | WS_SYSMENU.0 | DS_MODALFRAME as u32 | DS_CENTER as u32);
     t.dword(0);
     t.word(7); // cdit: 7 items
     t.i16s(&[0, 0, 190, 92]);
@@ -214,8 +220,7 @@ fn build_template() -> TemplateBuilder {
     // Label: a plain STATIC. id 0xFFFF (= -1) is the convention for
     // controls nobody will ever address — statics, group frames.
     item(
-        &mut t,
-        (WS_CHILD | WS_VISIBLE | SS_LEFT) as u32,
+        &mut t,WS_CHILD.0 | WS_VISIBLE.0 | SS_LEFT.0,
         0,
         [10, 14, 30, 8],
         -1,
@@ -226,8 +231,8 @@ fn build_template() -> TemplateBuilder {
     // extended styles live in a template (there is no second style field).
     item(
         &mut t,
-        (WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL) as u32,
-        WS_EX_CLIENTEDGE as u32,
+        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | ES_AUTOHSCROLL as u32),
+        WS_EX_CLIENTEDGE,
         [45, 12, 130, 12],
         IDC_NAME,
         0x0081,
@@ -236,7 +241,7 @@ fn build_template() -> TemplateBuilder {
     // Checkbox.
     item(
         &mut t,
-        (WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX) as u32,
+        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_AUTOCHECKBOX as u32),
         0,
         [10, 30, 60, 10],
         IDC_BOLD,
@@ -247,7 +252,7 @@ fn build_template() -> TemplateBuilder {
     // cycle within it, and BS_AUTORADIOBUTTON auto-unchecks the sibling.
     item(
         &mut t,
-        (WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON) as u32,
+        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | WS_GROUP.0 | BS_AUTORADIOBUTTON as u32),
         0,
         [10, 44, 45, 10],
         IDC_BLUE,
@@ -256,7 +261,7 @@ fn build_template() -> TemplateBuilder {
     );
     item(
         &mut t,
-        (WS_CHILD | WS_VISIBLE | BS_AUTORADIOBUTTON) as u32,
+        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_AUTORADIOBUTTON as u32),
         0,
         [60, 44, 45, 10],
         IDC_RED,
@@ -267,7 +272,7 @@ fn build_template() -> TemplateBuilder {
     // so the dialog manager's Enter/Esc mapping finds them automatically.
     item(
         &mut t,
-        (WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON) as u32,
+        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_DEFPUSHBUTTON as u32),
         0,
         [85, 68, 45, 14],
         IDOK,
@@ -276,7 +281,7 @@ fn build_template() -> TemplateBuilder {
     );
     item(
         &mut t,
-        (WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON) as u32,
+        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_PUSHBUTTON as u32),
         0,
         [138, 68, 45, 14],
         IDCANCEL,
@@ -290,14 +295,14 @@ fn build_template() -> TemplateBuilder {
 // ======================================================================
 // The dialog procedure — prefill on init, copy back on OK.
 // ======================================================================
-extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> INT_PTR {
+unsafe extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
     unsafe {
-        match message as i32 {
+        match message {
             // lparam IS the dwInitParam we passed to DialogBoxIndirect-
             // ParamW — the *mut Settings. Stash it in the dialog's own
             // GWLP_USERDATA: from now on every message can recover it.
             WM_INITDIALOG => {
-                SetWindowLongPtrW(hdlg, GWLP_USERDATA, lparam);
+                SetWindowLongPtrW(hdlg, GWLP_USERDATA, lparam.0);
                 let ptr = GetWindowLongPtrW(hdlg, GWLP_USERDATA) as *mut Settings;
 
                 // Prefill the controls from the settings.
@@ -311,36 +316,36 @@ extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = CheckDlgButton(
                     hdlg,
                     if s.blue { IDC_BLUE } else { IDC_RED },
-                    BST_CHECKED as u32,
+                    BST_CHECKED,
                 );
                 1
             }
             WM_COMMAND => {
-                let id = (wparam & 0xffff) as u32;
-                match id as i32 {
-                    IDOK => {
+                let id = (wparam.0 & 0xffff) as u32;
+                match id {
+                    id if id == IDOK.0 as u32 => {
                         // Copy control state back into the Settings box.
                         // GetDlgItem resolves id → HWND on the fly; we
                         // stored no child handles anywhere.
                         let ptr = GetWindowLongPtrW(hdlg, GWLP_USERDATA) as *mut Settings;
                         let s = &mut *ptr;
-                        s.name = window_text(GetDlgItem(Some(hdlg), IDC_NAME));
-                        s.bold = IsDlgButtonChecked(hdlg, IDC_BOLD) == BST_CHECKED as u32;
-                        s.blue = IsDlgButtonChecked(hdlg, IDC_BLUE) == BST_CHECKED as u32;
-                        _ = EndDialog(hdlg, IDOK as INT_PTR);
+                        s.name = window_text(GetDlgItem(Some(hdlg), IDC_NAME).unwrap());
+                        s.bold = IsDlgButtonChecked(hdlg, IDC_BOLD) == BST_CHECKED.0 as u32;
+                        s.blue = IsDlgButtonChecked(hdlg, IDC_BLUE) == BST_CHECKED.0 as u32;
+                        _ = EndDialog(hdlg, IDOK.0 as isize);
                         1
                     }
-                    IDCANCEL => {
+                    id if id == IDCANCEL.0 as u32 => {
                         // Cancel: just leave. The box is untouched — the
                         // caller checks the return value before committing.
-                        _ = EndDialog(hdlg, IDCANCEL as INT_PTR);
+                        _ = EndDialog(hdlg, IDCANCEL.0 as isize);
                         1
                     }
                     _ => 0,
                 }
             }
             WM_CLOSE => {
-                _ = EndDialog(hdlg, IDCANCEL as INT_PTR);
+                _ = EndDialog(hdlg, IDCANCEL.0 as isize);
                 1
             }
             _ => 0,
@@ -348,17 +353,17 @@ extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPA
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
-                if notification == BN_CLICKED as u32 && control_id == IDC_SETTINGS as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
+                if notification == BN_CLICKED && control_id == IDC_SETTINGS as u32 {
                     // ---- The data round-trip --------------------------------
                     // 1. Work on a copy: Cancel must be able to walk away
                     //    without a scratch on the live settings.
@@ -367,21 +372,21 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     //    travels in as dwInitParam, the box gets edited in
                     //    place by the dlgproc.
                     let result = DialogBoxIndirectParamW(
-                        Some(GetModuleHandleW(PCWSTR::null())),
+                        Some(GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed").into()),
                         build_template().as_lpcdlgtemplate(),
                         Some(hwnd),
                         Some(dlgproc),
-                        work as LPARAM,
+                        LPARAM(work as isize),
                     );
                     // 3. Reclaim the box (the dialog is gone; nobody else
                     //    holds the pointer) and commit only on OK.
                     let work = Box::from_raw(work);
-                    if result == IDOK as INT_PTR {
+                    if result == IDOK.0 as isize {
                         state.settings = *work;
                         _ = InvalidateRect(Some(hwnd), None, true);
                     }
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -398,19 +403,17 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     32,
                     0,
                     0,
-                    0,
-                    if s.bold { FW_BOLD } else { FW_NORMAL },
-                    0,
+                    0,if s.bold { FW_BOLD.0 } else { FW_NORMAL.0 },
                     0,
                     0,
-                    DEFAULT_CHARSET as u32,
-                    OUT_DEFAULT_PRECIS as u32,
-                    CLIP_DEFAULT_PRECIS as u32,
-                    CLEARTYPE_QUALITY as u32,
-                    (DEFAULT_PITCH | FF_DONTCARE) as u32,
+                    0,
+                    DEFAULT_CHARSET,
+                    OUT_DEFAULT_PRECIS,
+                    CLIP_DEFAULT_PRECIS,
+                    CLEARTYPE_QUALITY,(DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
                     PCWSTR::null(),
                 );
-                let old_font = SelectObject(hdc, font as HGDIOBJ);
+                let old_font = SelectObject(hdc, font.into());
                 let old_color = SetTextColor(
                     hdc,
                     if s.blue {
@@ -420,25 +423,24 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     },
                 );
 
-                let greeting = to_wide(&format!(
+                let mut greeting = to_wide(&format!(
                     "Hello, {}",
                     if s.name.is_empty() { "?" } else { &s.name }
                 ));
                 let mut r = rect;
                 r.top += 120;
+                let greeting_len = greeting.len() - 1; // drop the NUL from the length
                 _ = DrawTextW(
-                    hdc,
-                    PCWSTR::from_raw(greeting.as_ptr()),
-                    -1,
+                    hdc,&mut greeting[..greeting_len],
                     &mut r,
-                    (DT_CENTER | DT_SINGLELINE) as u32,
+                    DT_CENTER | DT_SINGLELINE,
                 );
 
                 SetTextColor(hdc, old_color);
                 SelectObject(hdc, old_font);
-                _ = DeleteObject(font as HGDIOBJ);
+                _ = DeleteObject(font.into());
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -447,7 +449,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

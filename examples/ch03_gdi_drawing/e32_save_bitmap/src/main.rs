@@ -23,39 +23,43 @@
 //! Run: `cargo run -p e32_save_bitmap`
 
 use std::io::Write as _;
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e32_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e32_class"),
             w!("e32 · Save Bitmap — press S to snapshot the client area"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             600,
             420,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -66,7 +70,8 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -88,7 +93,7 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
         // Compatible with the SCREEN dc (not the memory dc!) or you get a
         // 1×1 monochrome bitmap — the classic CreateCompatibleBitmap bug.
         let hbmp = CreateCompatibleBitmap(screen, w, h);
-        let old = SelectObject(mem, hbmp as HGDIOBJ);
+        let old = SelectObject(mem, hbmp.into());
         _ = BitBlt(mem, 0, 0, w, h, Some(screen), 0, 0, SRCCOPY);
 
         // ---- 2. Ask GetDIBits for the pixels as 24-bpp bottom-up BGR ----
@@ -98,7 +103,7 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
         bmi.bmiHeader.biHeight = h; // POSITIVE height = bottom-up rows
         bmi.bmiHeader.biPlanes = 1; // must be 1
         bmi.bmiHeader.biBitCount = 24; // 3 bytes per pixel, BGR order
-        bmi.bmiHeader.biCompression = BI_RGB as u32; // uncompressed
+        bmi.bmiHeader.biCompression = BI_RGB.0; // uncompressed
 
         // Each row is w*3 bytes, padded UP to a multiple of 4 (the DIB
         // spec is 32-bit-word aligned). 24 doesn't divide 4, so odd
@@ -110,15 +115,15 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
             hbmp,
             0,        // first scanline to retrieve
             h as u32, // number of scanlines (all of them)
-            Some(pixels.as_mut_ptr() as LPVOID),
+            Some(pixels.as_mut_ptr() as *const _),
             &mut bmi,              // in/out: describes the REQUESTED format
-            DIB_RGB_COLORS as u32, // "no palette, literal RGB"
+            DIB_RGB_COLORS, // "no palette, literal RGB"
         );
         debug_assert!(copied == h);
 
         // Teardown while the DC/bitmap still exist.
         SelectObject(mem, old);
-        _ = DeleteObject(hbmp as HGDIOBJ);
+        _ = DeleteObject(hbmp.into());
         _ = DeleteDC(mem);
         _ = ReleaseDC(Some(hwnd), screen);
 
@@ -161,18 +166,18 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_KEYDOWN => {
                 // Press S to save. There is no VK_S — letters use their
                 // ASCII code as the virtual key.
-                if wparam as i32 == 'S' as i32 {
+                if wparam.0 as i32 == 'S' as i32 {
                     match save_client_bitmap(hwnd) {
                         Ok(path) => println!("saved client area to {}", path.display()),
                         Err(e) => println!("save failed: {e}"),
                     }
-                    0
+                    LRESULT(0)
                 } else {
                     DefWindowProcW(hwnd, message, wparam, lparam)
                 }
@@ -202,27 +207,27 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         },
                         brush,
                     );
-                    _ = DeleteObject(brush as HGDIOBJ);
+                    _ = DeleteObject(brush.into());
                 }
                 let brush = CreateSolidBrush(rgb(0xF4, 0xF4, 0xF4));
-                let old_brush = SelectObject(hdc, brush as HGDIOBJ);
+                let old_brush = SelectObject(hdc, brush.into());
                 let cx = (rc.right - rc.left) / 2;
                 _ = Ellipse(hdc, cx - 70, band_h + 10, cx + 70, band_h + 150);
                 _ = Ellipse(hdc, cx - 40, band_h + 160, cx + 40, band_h + 240);
                 SelectObject(hdc, old_brush);
-                _ = DeleteObject(brush as HGDIOBJ);
+                _ = DeleteObject(brush.into());
 
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0xFF, 0xFF, 0xFF));
                 let wide = to_wide("press S to save this as client_capture.bmp");
-                _ = TextOutW(hdc, 12, 12, PCWSTR::from_raw(wide.as_ptr()), -1);
+                _ = TextOutW(hdc, 12, 12, &wide[..wide.len() - 1]);
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

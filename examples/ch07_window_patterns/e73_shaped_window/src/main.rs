@@ -31,7 +31,13 @@
 //!
 //! Run: `cargo run -p e73_shaped_window`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Shape {
@@ -47,18 +53,17 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
             // The class brush paints whatever the region leaves visible —
             // a color per shape below makes the cut obvious.
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e73_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -66,21 +71,20 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e73_class"),
             w!("e73 · Shaped Window — press 1 / 2 / 3"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             420,
             420,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -100,7 +104,8 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -146,7 +151,7 @@ unsafe fn apply_shape(hwnd: HWND) {
                 // DeleteObject, ever. Only a FAILED call would leave the
                 // region ours to clean up (returns 0).
                 if SetWindowRgn(hwnd, Some(rgn), true) == 0 {
-                    _ = DeleteObject(rgn as HGDIOBJ);
+                    _ = DeleteObject(rgn.into());
                 }
             }
             Some(Shape::Star) => {
@@ -156,7 +161,7 @@ unsafe fn apply_shape(hwnd: HWND) {
                 // whenever a polygon might touch or cross itself.
                 let rgn = CreatePolygonRgn(pts.as_ptr(), pts.len() as i32, WINDING);
                 if SetWindowRgn(hwnd, Some(rgn), true) == 0 {
-                    _ = DeleteObject(rgn as HGDIOBJ);
+                    _ = DeleteObject(rgn.into());
                 }
             }
         }
@@ -165,11 +170,11 @@ unsafe fn apply_shape(hwnd: HWND) {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
@@ -179,18 +184,18 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     state.shape = Some(Shape::Rect);
                 }
                 apply_shape(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_SIZE => {
                 // The region was computed for the OLD size — re-cut for
                 // the new one (most visible in star mode: resize away).
                 apply_shape(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_KEYDOWN => {
-                let key = wparam as i32;
+                let key = wparam.0 as i32;
                 let new_shape = match key {
                     k if k == '1' as i32 => Some(Shape::Ellipse),
                     k if k == '2' as i32 => Some(Shape::Star),
@@ -203,7 +208,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             state.shape = Some(shape);
                         }
                         apply_shape(hwnd);
-                        0
+                        LRESULT(0)
                     }
                     None => DefWindowProcW(hwnd, message, wparam, lparam),
                 }
@@ -221,7 +226,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // outside the region is harmlessly clipped by the system.
                 let Some(state) = state_of(hwnd) else {
                     _ = EndPaint(hwnd, &ps);
-                    return 0;
+                    return LRESULT(0);
                 };
                 let color = match state.shape {
                     Some(Shape::Ellipse) => rgb(0x2D, 0x6C, 0xAF), // blue disc
@@ -230,21 +235,20 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 };
                 let brush = CreateSolidBrush(color);
                 _ = FillRect(hdc, &rc, brush);
-                _ = DeleteObject(brush as HGDIOBJ);
+                _ = DeleteObject(brush.into());
 
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0x20, 0x20, 0x20));
-                let wide = to_wide("1 ellipse · 2 star · 3 rectangle");
+                let mut wide = to_wide("1 ellipse · 2 star · 3 rectangle");
+                let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,
-                    PCWSTR::from_raw(wide.as_ptr()),
-                    -1,
+                    hdc,&mut wide[..wide_len],
                     &mut rc,
-                    (DT_CENTER | DT_BOTTOM | DT_SINGLELINE) as u32,
+                    DT_CENTER | DT_BOTTOM | DT_SINGLELINE,
                 );
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -258,7 +262,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

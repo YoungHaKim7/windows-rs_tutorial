@@ -32,7 +32,13 @@
 //!
 //! Run: `cargo run -p e98_window_builder`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// The message handler: return `Some(result)` if you handled the message,
 /// `None` to let DefWindowProcW answer it.
@@ -87,35 +93,33 @@ impl WindowBuilder {
                 .handler
                 .expect("WindowBuilder needs .on_message(...) before .run()");
 
-            let instance = GetModuleHandleW(PCWSTR::null());
-            debug_assert!(!instance.is_null());
+            let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(builder_wndproc),
-                hInstance: instance,
-                hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-                hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+                hInstance: instance.into(),
+                hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+                hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
                 lpszClassName: w!("e98_builder_class"),
-                style: (CS_HREDRAW | CS_VREDRAW) as u32,
+                style: CS_HREDRAW | CS_VREDRAW,
                 ..Default::default()
             };
             debug_assert!(RegisterClassW(&wc) != 0);
 
             let hwnd = CreateWindowExW(
-                0,
+                WINDOW_EX_STYLE(0),
                 w!("e98_builder_class"),
                 &HSTRING::from(self.title),
-                (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
                 self.width,
                 self.height,
                 None,
                 None,
-                Some(instance),
+                Some(instance.into()),
                 None,
-            );
-            debug_assert!(!hwnd.is_null());
+            ).expect("CreateWindowExW failed");
 
             // The one trick that makes the whole design work: heap-allocate
             // the handler behind a THIN pointer. `Box<Handler>` is itself
@@ -136,7 +140,7 @@ impl WindowBuilder {
 
 /// The builder's single wndproc: dispatch to the attached closure, default
 /// the rest. Note how short the "framework" is once the handler is a box.
-extern "system" fn builder_wndproc(
+unsafe extern "system" fn builder_wndproc(
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,
@@ -145,7 +149,7 @@ extern "system" fn builder_wndproc(
     unsafe {
         let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Handler;
 
-        if message as i32 == WM_DESTROY {
+        if message == WM_DESTROY {
             // Let the app see the teardown, then undo the attach from
             // run() — null the slot BEFORE from_raw so a straggler message
             // takes the default path instead of fishing out a dangling
@@ -156,7 +160,7 @@ extern "system" fn builder_wndproc(
                 drop(Box::from_raw(ptr));
             }
             PostQuitMessage(0);
-            return 0;
+            return LRESULT(0);
         }
 
         // Messages before the attach (WM_NCCREATE..WM_CREATE arrive inside
@@ -183,7 +187,7 @@ fn main() {
             // The whole "framework part" of a Win32 app is the match
             // below — everything above it used to be boilerplate.
             unsafe {
-                match message as i32 {
+                match message {
                     WM_PAINT => {
                         let mut ps = PAINTSTRUCT::default();
                         let hdc = BeginPaint(hwnd, &mut ps);
@@ -192,19 +196,18 @@ fn main() {
                         let text =
                             to_wide("Hello, builder! \u{2014} click to repaint, close to quit.");
                         _ = SetBkMode(hdc, TRANSPARENT);
+                        let text_len = text.len() - 1; // drop the NUL from the length
                         _ = DrawTextW(
-                            hdc,
-                            PCWSTR::from_raw(text.as_ptr()),
-                            -1,
+                            hdc,&mut text[..text_len],
                             &mut rect,
-                            (DT_CENTER | DT_VCENTER | DT_SINGLELINE) as u32,
+                            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                         );
                         _ = EndPaint(hwnd, &ps);
-                        Some(0)
+                        Some(LRESULT(0))
                     }
                     WM_LBUTTONDOWN => {
                         _ = InvalidateRect(Some(hwnd), None, true);
-                        Some(0)
+                        Some(LRESULT(0))
                     }
                     _ => None, // not ours: DefWindowProcW takes it
                 }

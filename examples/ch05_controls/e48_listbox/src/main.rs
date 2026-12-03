@@ -18,7 +18,13 @@
 //!
 //! Run: `cargo run -p e48_listbox`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Control id of the listbox (WM_COMMAND's LOWORD).
 const IDC_LIST: i32 = 1001;
@@ -45,35 +51,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e48_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e48_class"),
             w!("e48 · Listbox — click, then double-click"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             380,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -87,29 +91,28 @@ fn main() {
         // WS_VSCROLL gives the box its own scrollbar once the entries
         // outgrow its height.
         let list = CreateWindowExW(
-            WS_EX_CLIENTEDGE as usize as u32,
+            WS_EX_CLIENTEDGE,
             w!("LISTBOX"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE | LBS_NOTIFY | WS_VSCROLL) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | LBS_NOTIFY as u32 | WS_VSCROLL.0),
             20,
             20,
             510,
             240,
             Some(hwnd),
-            Some(IDC_LIST as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_LIST as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!list.is_null());
+        ).expect("CreateWindowExW failed");
 
         for item in ITEMS {
             let wide = to_wide(item);
-            SendMessageW(list, LB_ADDSTRING as u32, 0, wide.as_ptr() as LPARAM);
+            SendMessageW(list, LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
         }
         // Preselect entry 0. Note for later: this does NOT trigger
         // LBN_SELCHANGE — programmatic changes never notify, so update any
         // dependent state yourself right next to the call.
-        SendMessageW(list, LB_SETCURSEL as u32, 0, 0);
+        SendMessageW(list, LB_SETCURSEL,None,None);
         if let Some(s) = state_of(hwnd) {
             s.selected = ITEMS[0].to_string();
         }
@@ -138,45 +141,43 @@ fn to_wide(value: &str) -> Vec<u16> {
 /// index, then length, then buffer.
 unsafe fn selected_text(list: HWND) -> Option<String> {
     unsafe {
-        let index = SendMessageW(list, LB_GETCURSEL as u32, 0, 0) as i32;
+        let index = SendMessageW(list, LB_GETCURSEL,None,None).0 as i32;
         if index < 0 {
             return None; // LB_ERR: no selection
         }
-        let len = SendMessageW(list, LB_GETTEXTLEN as u32, index as usize, 0) as i32;
+        let len = SendMessageW(list, LB_GETTEXTLEN,Some(WPARAM(index as usize)),None).0 as i32;
         let mut buf = vec![0u16; len as usize + 1];
         SendMessageW(
             list,
-            LB_GETTEXT as u32,
-            index as usize,
-            buf.as_mut_ptr() as LPARAM,
+            LB_GETTEXT,Some(WPARAM(index as usize)),Some(LPARAM(buf.as_mut_ptr() as isize)),
         );
         Some(String::from_utf16_lossy(&buf[..len.max(0) as usize]))
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
 
                 if control_id != IDC_LIST as u32 {
-                    return 0;
+                    return LRESULT(0);
                 }
-                let list = lparam as HWND; // the control's own HWND
+                let list = HWND(lparam.0 as _); // the control's own HWND
 
-                match notification as i32 {
+                match notification {
                     // Selection moved: remember it and refresh the status
                     // line. Cheap reaction, no side effects.
                     LBN_SELCHANGE => {
                         state.selected = selected_text(list).unwrap_or_default();
                         _ = InvalidateRect(Some(hwnd), None, true);
-                        0
+                        LRESULT(0)
                     }
                     // Double-click: the user means "do something with this".
                     // A double click always selects the item first (so
@@ -195,11 +196,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                  would open / launch / edit it."
                             )),
                             w!("Double-click"),
-                            (MB_OK | MB_ICONINFORMATION) as u32,
+                            MB_OK | MB_ICONINFORMATION,
                         );
-                        0
+                        LRESULT(0)
                     }
-                    _ => 0,
+                    _ => LRESULT(0),
                 }
             }
             WM_PAINT => {
@@ -220,14 +221,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = TextOutW(
                     hdc,
                     20,
-                    286,
-                    PCWSTR::from_raw(wide.as_ptr()),
-                    wide.len() as i32 - 1, // minus the null terminator
+                    286,&wide[..wide.len() - 1], // minus the null terminator
                 );
                 _ = SetBkMode(hdc, OPAQUE);
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -236,7 +235,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

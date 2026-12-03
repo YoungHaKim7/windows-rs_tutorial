@@ -24,7 +24,14 @@
 //!
 //! Run: `cargo run -p e40_owner_draw_menu`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// The palette: (menu id, label, red, green, blue). itemID indexes this.
 const PALETTE: [(usize, &str, u8, u8, u8); 5] = [
@@ -42,42 +49,40 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e40_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e40_class"),
             w!("e40 · Owner-Draw Menu — Palette"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             520,
             340,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
         // ---- The owner-draw palette menu --------------------------------
-        let bar = CreateMenu();
-        let palette_menu = CreatePopupMenu();
+        let bar = CreateMenu().expect("CreateMenu failed");
+        let palette_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         for (id, label, _, _, _) in PALETTE {
             // MF_OWNERDRAW: no text will be drawn by the system. The
             // string slot would become "itemData" (a ULONG_PTR handed
@@ -85,10 +90,10 @@ fn main() {
             // PCWSTR-shaped parameter here, so we pass an empty string
             // and look the palette up by itemID instead. Same trick the
             // C examples play with pointers, minus the unsafe plumbing.
-            _ = AppendMenuW(palette_menu, MF_OWNERDRAW as u32, id, w!(""));
+            _ = AppendMenuW(palette_menu, MF_OWNERDRAW, id, w!(""));
             let _ = label; // label is used in the draw callback below
         }
-        _ = AppendMenuW(bar, MF_POPUP as u32, palette_menu as usize, w!("&Palette"));
+        _ = AppendMenuW(bar, MF_POPUP,palette_menu.0 as usize, w!("&Palette"));
         _ = SetMenu(hwnd, Some(bar));
 
         let mut message = MSG::default();
@@ -109,38 +114,39 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_MEASUREITEM => {
                 // "How big is item N?" — asked once, just before the
                 // menu opens. lparam → MEASUREITEMSTRUCT.
-                let mis = &mut *(lparam as *mut MEASUREITEMSTRUCT);
+                let mis = &mut *(lparam.0 as *mut MEASUREITEMSTRUCT);
 
-                if mis.CtlType == ODT_MENU as u32 {
+                if mis.CtlType == ODT_MENU {
                     let Some((_, label, _, _, _)) = PALETTE
                         .iter()
                         .find(|(id, _, _, _, _)| *id as u32 == mis.itemID)
                     else {
-                        return 0;
+                        return LRESULT(0);
                     };
                     // Width: swatch + gap + text (≈8 px per character is a
                     // decent Segoe UI estimate at 16 px height — measuring
                     // with GetTextExtentPoint32W is the exact way).
                     mis.itemWidth = 46 + label.len() as u32 * 8 + 16;
                     mis.itemHeight = 26;
-                    1 // TRUE: "we handled it"
+                    LRESULT(1) // TRUE: "we handled it"
                 } else {
                     DefWindowProcW(hwnd, message, wparam, lparam)
                 }
@@ -148,9 +154,9 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             WM_DRAWITEM => {
                 // "Paint item N, now." — asked every time the item's
                 // appearance changes: shown, hovered, un-hovered...
-                let dis = &mut *(lparam as *mut DRAWITEMSTRUCT);
+                let dis = &mut *(lparam.0 as *mut DRAWITEMSTRUCT);
 
-                if dis.CtlType == ODT_MENU as u32 {
+                if dis.CtlType == ODT_MENU {
                     let Some((_, label, r, g, b)) = PALETTE
                         .iter()
                         .find(|(id, _, _, _, _)| *id as u32 == dis.itemID)
@@ -160,14 +166,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
                     // Hover state arrives in itemState — repaint the
                     // background so the user sees which row is hot.
-                    let selected = dis.itemState & ODS_SELECTED as u32 != 0;
+                    let selected = dis.itemState & ODS_SELECTED != 0;
                     let bg = CreateSolidBrush(if selected {
                         rgb(0xD8, 0xE4, 0xF8) // highlight row
                     } else {
                         rgb(0xF6, 0xF6, 0xF6) // normal row
                     });
                     _ = FillRect(dis.hDC, &dis.rcItem, bg);
-                    _ = DeleteObject(bg as HGDIOBJ);
+                    _ = DeleteObject(bg.into());
 
                     // The color swatch: a little inset colored rect.
                     let swatch = CreateSolidBrush(rgb(*r, *g, *b));
@@ -181,7 +187,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         },
                         swatch,
                     );
-                    _ = DeleteObject(swatch as HGDIOBJ);
+                    _ = DeleteObject(swatch.into());
 
                     // The label, vertically centered by hand.
                     _ = SetBkMode(dis.hDC, TRANSPARENT);
@@ -190,23 +196,21 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     _ = TextOutW(
                         dis.hDC,
                         dis.rcItem.left + 46,
-                        dis.rcItem.top + 5,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        dis.rcItem.top + 5,&wide[..wide.len() - 1],
                     );
-                    1 // TRUE: handled
+                    LRESULT(1) // TRUE: handled
                 } else {
                     DefWindowProcW(hwnd, message, wparam, lparam)
                 }
             }
             WM_COMMAND => {
-                let id = wparam & 0xffff;
+                let id = wparam.0 & 0xffff;
                 if let Some((_, label, r, g, b)) =
                     PALETTE.iter().find(|(pid, _, _, _, _)| *pid == id)
                 {
                     state.picked = Some((rgb(*r, *g, *b), label));
                     _ = InvalidateRect(Some(hwnd), None, true);
-                    0
+                    LRESULT(0)
                 } else {
                     DefWindowProcW(hwnd, message, wparam, lparam)
                 }
@@ -220,11 +224,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 if let Some((color, name)) = state.picked {
                     let brush = CreateSolidBrush(color);
                     _ = FillRect(hdc, &rc, brush);
-                    _ = DeleteObject(brush as HGDIOBJ);
+                    _ = DeleteObject(brush.into());
                     _ = SetBkMode(hdc, TRANSPARENT);
                     _ = SetTextColor(hdc, rgb(0xFF, 0xFF, 0xFF));
                     let line = to_wide(name);
-                    _ = TextOutW(hdc, 14, 14, PCWSTR::from_raw(line.as_ptr()), -1);
+                    _ = TextOutW(hdc, 14, 14, &line[..line.len() - 1]);
                 } else {
                     _ = SetBkMode(hdc, TRANSPARENT);
                     _ = SetTextColor(hdc, rgb(0x30, 0x30, 0x30));
@@ -236,12 +240,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         ),
                         -1,
                         &mut hint,
-                        (DT_CENTER | DT_VCENTER | DT_WORDBREAK) as u32,
+                        DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                     );
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -250,7 +254,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

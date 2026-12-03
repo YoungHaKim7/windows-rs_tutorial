@@ -36,7 +36,13 @@
 //!
 //! Run: `cargo run -p e100_mdi_editor`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 // ---- ids -------------------------------------------------------------------
 const IDM_NEW: usize = 4001;
@@ -60,17 +66,16 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         // ---- Class 1: the frame ----------------------------------------
         // COLOR_APPWORKSPACE is the traditional MDI desktop color — what
         // shows between cascaded documents.
         let wc_frame = WNDCLASSW {
             lpfnWndProc: Some(frame_wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_APPWORKSPACE + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_APPWORKSPACE.0 + 1) as _),
             lpszClassName: w!("e100_frame"),
             ..Default::default() // no CS_HREDRAW/CS_VREDRAW: the client
                                  // manages its own repaints; frame flicker stays away
@@ -80,63 +85,62 @@ fn main() {
         // ---- Class 2: the document (MDI child) ---------------------------
         let wc_doc = WNDCLASSW {
             lpfnWndProc: Some(doc_wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e100_doc"),
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc_doc) != 0);
 
         // ---- Menu: File + Window ------------------------------------------
-        let bar = CreateMenu();
+        let bar = CreateMenu().expect("CreateMenu failed");
 
-        let file_menu = CreatePopupMenu();
-        _ = AppendMenuW(file_menu, MF_STRING as u32, IDM_NEW, w!("&New"));
-        _ = AppendMenuW(file_menu, MF_SEPARATOR as u32, 0, w!(""));
-        _ = AppendMenuW(file_menu, MF_STRING as u32, IDM_EXIT, w!("E&xit"));
+        let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
+        _ = AppendMenuW(file_menu, MF_STRING, IDM_NEW, w!("&New"));
+        _ = AppendMenuW(file_menu, MF_SEPARATOR, 0, w!(""));
+        _ = AppendMenuW(file_menu, MF_STRING, IDM_EXIT, w!("E&xit"));
 
         // The Window menu is not ours alone: the CLIENTCREATESTRUCT below
         // hands this submenu to USER32, and IT appends the live document
         // list (ids IDM_FIRSTCHILD + n) — position matters, we fish it out
         // by index in WM_CREATE.
-        let window_menu = CreatePopupMenu();
+        let window_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         _ = AppendMenuW(
             window_menu,
-            MF_STRING as u32,
+            MF_STRING,
             IDM_TILE,
             w!("Tile &Vertical"),
         );
-        _ = AppendMenuW(window_menu, MF_STRING as u32, IDM_CASCADE, w!("&Cascade"));
-        _ = AppendMenuW(window_menu, MF_SEPARATOR as u32, 0, w!(""));
+        _ = AppendMenuW(window_menu, MF_STRING, IDM_CASCADE, w!("&Cascade"));
+        _ = AppendMenuW(window_menu, MF_SEPARATOR, 0, w!(""));
         _ = AppendMenuW(
             window_menu,
-            MF_STRING as u32,
+            MF_STRING,
             IDM_CLOSEALL,
             w!("C&lose All"),
         );
 
-        _ = AppendMenuW(bar, MF_POPUP as u32, file_menu as usize, w!("&File"));
-        _ = AppendMenuW(bar, MF_POPUP as u32, window_menu as usize, w!("&Window"));
+        _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
+        _ = AppendMenuW(bar, MF_POPUP,window_menu.0 as usize, w!("&Window"));
 
         // ---- Frame window, state via lpparam (the e65 pattern) ------------
         let state = Box::into_raw(Box::<State>::default());
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e100_frame"),
             w!("e100 \u{b7} MDI Editor \u{2014} File > New to open documents"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             800,
             560,
             None,
             Some(bar),
-            Some(instance),
-            Some(state as LPVOID), // rides into WM_NCCREATE
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _), // rides into WM_NCCREATE
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state)); // creation failed: reclaim (e65)
         }
 
@@ -157,27 +161,27 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 
 // ---- the frame -------------------------------------------------------------
 
-extern "system" fn frame_wndproc(
+unsafe extern "system" fn frame_wndproc(
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             // e65's deep-state attach: WM_NCCREATE is the FIRST message,
             // so state exists by the time WM_CREATE runs below.
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
                 let Some(state) = state_of(hwnd) else {
-                    return -1; // refuse creation without state
+                    return LRESULT(-1); // refuse creation without state
                 };
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
 
                 // Bind our Window submenu: index 1 in the bar (File is 0).
                 // hWindowMenu is a plain HANDLE — a raw-pointer alias, cast.
@@ -192,20 +196,19 @@ extern "system" fn frame_wndproc(
                 // each other; the CLIENTCREATESTRUCT rides lpparam verbatim.
                 // Window text must be NULL for this class.
                 let client = CreateWindowExW(
-                    0,
+                    WINDOW_EX_STYLE(0),
                     w!("MDICLIENT"),
                     PCWSTR::null(),
-                    (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_HSCROLL | WS_VSCROLL) as u32,
+                    WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_HSCROLL | WS_VSCROLL,
                     0,
                     0,
                     0,
                     0,
                     Some(hwnd),
-                    Some(IDC_MDICLIENT as HMENU),
+                    Some(HMENU(IDC_MDICLIENT as _)),
                     Some((*cs).hInstance),
-                    Some(&ccs as *const CLIENTCREATESTRUCT as LPVOID),
-                );
-                debug_assert!(!client.is_null());
+                    Some(&ccs as *const CLIENTCREATESTRUCT as *const _),
+                ).expect("CreateWindowExW failed");
                 state.hwnd_client = client;
 
                 DefWindowProcW(hwnd, message, wparam, lparam)
@@ -213,9 +216,9 @@ extern "system" fn frame_wndproc(
 
             WM_COMMAND => {
                 let Some(state) = state_of(hwnd) else {
-                    return 0;
+                    return LRESULT(0);
                 };
-                match wparam & 0xffff {
+                match wparam.0 & 0xffff {
                     IDM_NEW => {
                         // A document is born by MESSAGE, not CreateWindowExW:
                         // WM_MDICREATE to the client, MDICREATESTRUCTW in
@@ -228,7 +231,7 @@ extern "system" fn frame_wndproc(
                             // PCWSTR borrowed from the HSTRING above (kept
                             // alive by the local until SendMessageW returns).
                             szTitle: PCWSTR::from_raw(title.as_ptr()),
-                            hOwner: GetModuleHandleW(PCWSTR::null()) as HANDLE,
+                            hOwner: GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed").into() as HANDLE,
                             x: CW_USEDEFAULT,
                             y: CW_USEDEFAULT,
                             cx: CW_USEDEFAULT,
@@ -238,24 +241,20 @@ extern "system" fn frame_wndproc(
                         };
                         _ = SendMessageW(
                             state.hwnd_client,
-                            WM_MDICREATE as u32,
-                            0,
-                            &mdics as *const MDICREATESTRUCTW as isize,
+                            WM_MDICREATE,None,Some(LPARAM(&mdics as *const MDICREATESTRUCTW as isize)),
                         );
-                        0
+                        LRESULT(0)
                     }
                     IDM_TILE => {
                         _ = SendMessageW(
                             state.hwnd_client,
-                            WM_MDITILE as u32,
-                            MDITILE_VERTICAL as usize,
-                            0,
+                            WM_MDITILE,Some(WPARAM(MDITILE_VERTICAL.0 as usize)),None,
                         );
-                        0
+                        LRESULT(0)
                     }
                     IDM_CASCADE => {
-                        _ = SendMessageW(state.hwnd_client, WM_MDICASCADE as u32, 0, 0);
-                        0
+                        _ = SendMessageW(state.hwnd_client, WM_MDICASCADE,None,None);
+                        LRESULT(0)
                     }
                     IDM_CLOSEALL => {
                         // Close All = keep asking "who is active?" and
@@ -265,23 +264,21 @@ extern "system" fn frame_wndproc(
                         // classic Petzold idiom.)
                         loop {
                             let active =
-                                SendMessageW(state.hwnd_client, WM_MDIGETACTIVE as u32, 0, 0)
+                                SendMessageW(state.hwnd_client, WM_MDIGETACTIVE,None,None)
                                     as HWND;
-                            if active.is_null() {
+                            if active.is_invalid() {
                                 break;
                             }
                             _ = SendMessageW(
                                 state.hwnd_client,
-                                WM_MDIDESTROY as u32,
-                                active as usize,
-                                0,
+                                WM_MDIDESTROY,Some(WPARAM(active.0 as usize)),None,
                             );
                         }
-                        0
+                        LRESULT(0)
                     }
                     IDM_EXIT => {
                         _ = DestroyWindow(hwnd);
-                        0
+                        LRESULT(0)
                     }
                     // IDM_FIRSTCHILD+n (the appended doc entries) need no
                     // code at all: DefFrameProcW implements them.
@@ -299,8 +296,8 @@ extern "system" fn frame_wndproc(
                         s.hwnd_client,
                         0,
                         0,
-                        (lparam & 0xffff) as u16 as i32,
-                        ((lparam >> 16) & 0xffff) as u16 as i32,
+                        (lparam.0 & 0xffff) as u16 as i32,
+                        ((lparam.0 >> 16) & 0xffff) as u16 as i32,
                         true,
                     );
                     s.hwnd_client
@@ -315,7 +312,7 @@ extern "system" fn frame_wndproc(
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             // *** The MDI rule: EVERY unhandled frame message goes to
@@ -333,54 +330,47 @@ extern "system" fn frame_wndproc(
 
 // ---- one document ----------------------------------------------------------
 
-extern "system" fn doc_wndproc(
+unsafe extern "system" fn doc_wndproc(
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_CREATE => {
                 // Each document is a thin shell around one big EDIT.
                 // lparam reuses the WM_MDICREATESTRUCTW (in its lParam
                 // field) — we only need the HINSTANCE back out.
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let edit = CreateWindowExW(
-                    WS_EX_CLIENTEDGE as u32,
+                    WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!(""),
-                    (WS_CHILD
-                        | WS_VISIBLE
-                        | WS_VSCROLL
-                        | WS_HSCROLL
-                        | ES_MULTILINE
-                        | ES_AUTOVSCROLL
-                        | ES_AUTOHSCROLL) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_VSCROLL.0 | WS_HSCROLL.0 | ES_MULTILINE as u32 | ES_AUTOVSCROLL as u32 | ES_AUTOHSCROLL as u32),
                     0,
                     0,
                     0,
                     0,
                     Some(hwnd),
-                    Some(IDC_DOC_EDIT as HMENU),
+                    Some(HMENU(IDC_DOC_EDIT as _)),
                     Some((*cs).hInstance),
                     None,
-                );
-                debug_assert!(!edit.is_null());
+                ).expect("CreateWindowExW failed");
                 DefMDIChildProcW(hwnd, message, wparam, lparam)
             }
 
             WM_SIZE => {
                 // Fit the EDIT to the document. GetDlgItem saves us a
                 // state block for one pointer — fine for a tutorial.
-                let edit = GetDlgItem(Some(hwnd), IDC_DOC_EDIT);
-                if !edit.is_null() {
+                let edit = GetDlgItem(Some(hwnd), IDC_DOC_EDIT).unwrap();
+                if !edit.is_invalid() {
                     _ = MoveWindow(
                         edit,
                         0,
                         0,
-                        (lparam & 0xffff) as u16 as i32,
-                        ((lparam >> 16) & 0xffff) as u16 as i32,
+                        (lparam.0 & 0xffff) as u16 as i32,
+                        ((lparam.0 >> 16) & 0xffff) as u16 as i32,
                         true,
                     );
                 }

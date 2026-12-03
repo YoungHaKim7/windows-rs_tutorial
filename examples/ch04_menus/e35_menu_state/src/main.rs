@@ -5,7 +5,7 @@
 //!   `MF_UNCHECKED` on a normal item. Menus don't remember anything —
 //!   *you* track the boolean in state and stamp it into the item each
 //!   time it flips (the menu is a view, your State is the model)
-//! * `CheckMenuRadioItem(menu, first, last, chosen, MF_BYCOMMAND)` — the
+//! * `CheckMenuRadioItem(menu, first, last, chosen,MF_BYCOMMAND.0)` — the
 //!   bullet ● group: Windows enforces "exactly one of these ids checked",
 //!   which is exactly a radio group
 //! * `EnableMenuItem` — gray an item out (`MF_GRAYED`: visible but
@@ -22,7 +22,13 @@
 //!
 //! Run: `cargo run -p e35_menu_state`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 // Menu item ids (MF_BYCOMMAND identifies items by these).
 const ID_BOLD: usize = 3001;
@@ -46,49 +52,47 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e35_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e35_class"),
             w!("e35 · Menu State — checks, radios, graying"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             680,
             380,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         // ---- Menu ------------------------------------------------------
-        let bar = CreateMenu();
-        let format = CreatePopupMenu();
-        _ = AppendMenuW(format, MF_STRING as u32, ID_BOLD, w!("&Bold"));
-        _ = AppendMenuW(format, MF_STRING as u32, ID_ITALIC, w!("&Italic"));
-        _ = AppendMenuW(format, MF_SEPARATOR as u32, 0, w!(""));
-        _ = AppendMenuW(format, MF_STRING as u32, ID_SMALL, w!("Small"));
-        _ = AppendMenuW(format, MF_STRING as u32, ID_MEDIUM, w!("Medium"));
-        _ = AppendMenuW(format, MF_STRING as u32, ID_LARGE, w!("Large"));
-        _ = AppendMenuW(format, MF_SEPARATOR as u32, 0, w!(""));
-        _ = AppendMenuW(format, MF_STRING as u32, ID_ALLOW_UL, w!("Allow underline"));
-        _ = AppendMenuW(format, MF_STRING as u32, ID_UNDERLINE, w!("&Underline"));
-        _ = AppendMenuW(bar, MF_POPUP as u32, format as usize, w!("&Format"));
+        let bar = CreateMenu().expect("CreateMenu failed");
+        let format = CreatePopupMenu().expect("CreatePopupMenu failed");
+        _ = AppendMenuW(format, MF_STRING, ID_BOLD, w!("&Bold"));
+        _ = AppendMenuW(format, MF_STRING, ID_ITALIC, w!("&Italic"));
+        _ = AppendMenuW(format, MF_SEPARATOR, 0, w!(""));
+        _ = AppendMenuW(format, MF_STRING, ID_SMALL, w!("Small"));
+        _ = AppendMenuW(format, MF_STRING, ID_MEDIUM, w!("Medium"));
+        _ = AppendMenuW(format, MF_STRING, ID_LARGE, w!("Large"));
+        _ = AppendMenuW(format, MF_SEPARATOR, 0, w!(""));
+        _ = AppendMenuW(format, MF_STRING, ID_ALLOW_UL, w!("Allow underline"));
+        _ = AppendMenuW(format, MF_STRING, ID_UNDERLINE, w!("&Underline"));
+        _ = AppendMenuW(bar, MF_POPUP, format.0 as usize, w!("&Format"));
         _ = SetMenu(hwnd, Some(bar));
 
         // ---- State, then initial menu marks ---------------------------
@@ -106,12 +110,12 @@ fn main() {
             ID_SMALL as u32,  // first id of the group
             ID_LARGE as u32,  // last id of the group
             ID_MEDIUM as u32, // the one that gets the ●
-            MF_BYCOMMAND as u32,
+            MF_BYCOMMAND,
         );
         _ = EnableMenuItem(
             format,
             ID_UNDERLINE as u32,
-            (MF_BYCOMMAND | MF_GRAYED) as u32,
+            MF_BYCOMMAND | MF_GRAYED,
         );
 
         let mut message = MSG::default();
@@ -132,28 +136,29 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let id = wparam & 0xffff;
+                let id = wparam.0 & 0xffff;
                 // Helper: restamp a ✓ item after its boolean flipped.
                 let mark = |id: usize, on: bool| {
                     _ = CheckMenuItem(
                         state.format_menu,
                         id as u32,
-                        (MF_BYCOMMAND | if on { MF_CHECKED } else { MF_UNCHECKED }) as u32,
+                        MF_BYCOMMAND.0 | if on { MF_CHECKED.0 } else { MF_UNCHECKED.0 },
                     );
                 };
 
@@ -178,8 +183,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             state.format_menu,
                             ID_SMALL as u32,
                             ID_LARGE as u32,
-                            id as u32,
-                            MF_BYCOMMAND as u32,
+                            id as u32,MF_BYCOMMAND.0,
                         );
                     }
                     ID_ALLOW_UL => {
@@ -210,7 +214,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     _ => return DefWindowProcW(hwnd, message, wparam, lparam),
                 }
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -223,45 +227,41 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     state.font_h,
                     0,
                     0,
-                    0,
-                    if state.bold { FW_BOLD } else { FW_NORMAL },
+                    0,if state.bold { FW_BOLD.0 } else { FW_NORMAL.0 },
                     state.italic as u32,    // BOOL-ish: 1 = italic
                     state.underline as u32, // 1 = underline
                     0,                      // strikeout
-                    DEFAULT_CHARSET as u32,
-                    OUT_DEFAULT_PRECIS as u32,
-                    CLIP_DEFAULT_PRECIS as u32,
-                    CLEARTYPE_QUALITY as u32,
-                    (DEFAULT_PITCH | FF_DONTCARE) as u32,
+                    DEFAULT_CHARSET,
+                    OUT_DEFAULT_PRECIS,
+                    CLIP_DEFAULT_PRECIS,
+                    CLEARTYPE_QUALITY,(DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
                     w!("Segoe UI"),
                 );
-                let old_font = SelectObject(hdc, font as HGDIOBJ);
+                let old_font = SelectObject(hdc, font.into());
 
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0x20, 0x40, 0x80));
                 let wide = to_wide("The quick brown fox jumps over the lazy dog");
-                _ = TextOutW(hdc, 24, 60, PCWSTR::from_raw(wide.as_ptr()), -1);
+                _ = TextOutW(hdc, 24, 60, &wide[..wide.len() - 1]);
 
                 // A little settings readout below, in a small plain font.
                 SelectObject(hdc, old_font);
-                _ = DeleteObject(font as HGDIOBJ);
+                _ = DeleteObject(font.into());
                 let small = CreateFontW(
                     18,
                     0,
                     0,
-                    0,
-                    FW_NORMAL,
-                    0,
+                    0,FW_NORMAL.0,
                     0,
                     0,
-                    DEFAULT_CHARSET as u32,
-                    OUT_DEFAULT_PRECIS as u32,
-                    CLIP_DEFAULT_PRECIS as u32,
-                    CLEARTYPE_QUALITY as u32,
-                    (DEFAULT_PITCH | FF_DONTCARE) as u32,
+                    0,
+                    DEFAULT_CHARSET,
+                    OUT_DEFAULT_PRECIS,
+                    CLIP_DEFAULT_PRECIS,
+                    CLEARTYPE_QUALITY,(DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
                     w!("Segoe UI"),
                 );
-                SelectObject(hdc, small as HGDIOBJ);
+                SelectObject(hdc, small.into());
                 _ = SetTextColor(hdc, rgb(0x60, 0x60, 0x60));
                 let report = format!(
                     "bold={} · italic={} · underline={} (allowed={}) · height={}px",
@@ -272,12 +272,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     state.font_h,
                 );
                 let wide = to_wide(&report);
-                _ = TextOutW(hdc, 24, 130, PCWSTR::from_raw(wide.as_ptr()), -1);
+                _ = TextOutW(hdc, 24, 130, &wide[..wide.len() - 1]);
                 SelectObject(hdc, old_font);
-                _ = DeleteObject(small as HGDIOBJ);
+                _ = DeleteObject(small.into());
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -286,7 +286,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

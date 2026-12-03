@@ -20,7 +20,14 @@
 //!
 //! Run: `cargo run -p e80_todo_basic`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDC_ENTRY: i32 = 1001; // input EDIT
 const IDC_ADD: i32 = 1002; // Add button
@@ -35,16 +42,15 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e80_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -52,21 +58,20 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e80_class"),
             w!("e80 · Todo (basic) — add & delete"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             460,
             420,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -97,14 +102,12 @@ fn wide_to_string(buf: &[u16]) -> String {
 /// Read the entry EDIT's text and clear it. Returns "" when empty.
 unsafe fn take_entry(hwnd: HWND) -> String {
     unsafe {
-        let entry = GetDlgItem(Some(hwnd), IDC_ENTRY);
-        let len = SendMessageW(entry, WM_GETTEXTLENGTH as u32, 0, 0) as usize;
+        let entry = GetDlgItem(Some(hwnd), IDC_ENTRY).unwrap();
+        let len = SendMessageW(entry, WM_GETTEXTLENGTH,None,None).0 as usize;
         let mut buf = vec![0u16; len + 1];
         SendMessageW(
             entry,
-            WM_GETTEXT as u32,
-            buf.len() as WPARAM,
-            buf.as_mut_ptr() as LPARAM,
+            WM_GETTEXT,Some(WPARAM(buf.len())),Some(LPARAM(buf.as_mut_ptr() as isize)),
         );
         _ = SetWindowTextW(entry, w!(""));
         wide_to_string(&buf)
@@ -115,93 +118,89 @@ unsafe fn take_entry(hwnd: HWND) -> String {
 /// every event that can change the answer.
 unsafe fn sync_delete_button(hwnd: HWND) {
     unsafe {
-        let list = GetDlgItem(Some(hwnd), IDC_LIST);
-        let selected = SendMessageW(list, LB_GETCURSEL as u32, 0, 0) as i32;
-        let delete = GetDlgItem(Some(hwnd), IDC_DELETE);
-        if !delete.is_null() {
+        let list = GetDlgItem(Some(hwnd), IDC_LIST).unwrap();
+        let selected = SendMessageW(list, LB_GETCURSEL,None,None).0 as i32;
+        let delete = GetDlgItem(Some(hwnd), IDC_DELETE).unwrap();
+        if !delete.is_invalid() {
             _ = EnableWindow(delete, selected >= 0);
         }
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let instance = (*cs).hInstance;
 
                 let entry = CreateWindowExW(
-                    WS_EX_CLIENTEDGE as u32,
+                    WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!(""),
-                    (WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | ES_AUTOHSCROLL as u32),
                     12,
                     14,
                     300,
                     26,
                     Some(hwnd),
-                    Some(IDC_ENTRY as usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_ENTRY as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!entry.is_null());
+                ).expect("CreateWindowExW failed");
 
                 let add = CreateWindowExW(
-                    0,
+                    WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!("Add"),
-                    (WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_DEFPUSHBUTTON as u32),
                     322,
                     14,
                     80,
                     26, // BS_DEFPUSHBUTTON: Enter in the EDIT fires this
                     Some(hwnd),
-                    Some(IDC_ADD as usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_ADD as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!add.is_null());
+                ).expect("CreateWindowExW failed");
 
                 // LBS_NOTIFY: without it the listbox stays SILENT — no
                 // LBN_* notifications ever reach us.
                 let list = CreateWindowExW(
-                    WS_EX_CLIENTEDGE as u32,
+                    WS_EX_CLIENTEDGE,
                     w!("LISTBOX"),
                     w!(""),
-                    (WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_VSCROLL.0 | LBS_NOTIFY as u32),
                     12,
                     52,
                     390,
                     280,
                     Some(hwnd),
-                    Some(IDC_LIST as usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_LIST as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!list.is_null());
+                ).expect("CreateWindowExW failed");
 
                 let delete = CreateWindowExW(
-                    0,
+                    WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!("Delete selected"),
-                    (WS_CHILD | WS_VISIBLE) as u32,
+                    WS_CHILD | WS_VISIBLE,
                     12,
                     344,
                     140,
                     28,
                     Some(hwnd),
-                    Some(IDC_DELETE as usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_DELETE as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!delete.is_null());
+                ).expect("CreateWindowExW failed");
 
                 // Seed a few rows so the app opens alive.
                 for seed in ["buy milk", "ship e80", "profit"] {
@@ -211,20 +210,18 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     let wide = to_wide(seed);
                     SendMessageW(
                         GetDlgItem(Some(hwnd), IDC_LIST),
-                        LB_ADDSTRING as u32,
-                        0,
-                        wide.as_ptr() as LPARAM,
+                        LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)),
                     );
                 }
                 sync_delete_button(hwnd);
                 _ = SetFocus(Some(entry));
-                0
+                LRESULT(0)
             }
 
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as i32;
-                let id = (wparam & 0xffff) as i32;
-                let from = lparam as HWND;
+                let notification = ((wparam.0 >> 16) & 0xffff) as i32;
+                let id = (wparam.0 & 0xffff) as i32;
+                let from = HWND(lparam.0 as _);
 
                 match (id, notification) {
                     // Add: pull the entry text, mirror-append, clear.
@@ -236,26 +233,26 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             if let Some(state) = state_of(hwnd) {
                                 state.items.push(text.clone());
                             }
-                            let list = GetDlgItem(Some(hwnd), IDC_LIST);
+                            let list = GetDlgItem(Some(hwnd), IDC_LIST).unwrap();
                             let wide = to_wide(&text);
-                            SendMessageW(list, LB_ADDSTRING as u32, 0, wide.as_ptr() as LPARAM);
+                            SendMessageW(list, LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
                         }
                         _ = SetFocus(Some(GetDlgItem(Some(hwnd), IDC_ENTRY)));
-                        0
+                        LRESULT(0)
                     }
 
                     // Selection moved → maybe re-enable Delete.
                     (IDC_LIST, n) if n == LBN_SELCHANGE => {
                         sync_delete_button(hwnd);
-                        0
+                        LRESULT(0)
                     }
 
                     (IDC_DELETE, n) if n == BN_CLICKED => {
-                        let list = GetDlgItem(Some(hwnd), IDC_LIST);
-                        let sel = SendMessageW(list, LB_GETCURSEL as u32, 0, 0) as i32;
+                        let list = GetDlgItem(Some(hwnd), IDC_LIST).unwrap();
+                        let sel = SendMessageW(list, LB_GETCURSEL,None,None).0 as i32;
                         if sel >= 0 {
                             // Same index, both stores — the mirror rule.
-                            SendMessageW(list, LB_DELETESTRING as u32, sel as WPARAM, 0);
+                            SendMessageW(list, LB_DELETESTRING,Some(WPARAM(sel)),None);
                             if let Some(state) = state_of(hwnd)
                                 && (sel as usize) < state.items.len()
                             {
@@ -266,7 +263,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             // hand, or Delete would stay clickable.
                             sync_delete_button(hwnd);
                         }
-                        0
+                        LRESULT(0)
                     }
 
                     _ => {
@@ -287,7 +284,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

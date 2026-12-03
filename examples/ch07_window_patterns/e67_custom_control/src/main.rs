@@ -26,7 +26,13 @@
 //!
 //! Run: `cargo run -p e67_custom_control`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// The control's class name — what a consumer passes to CreateWindowExW,
 /// exactly like `w!("BUTTON")`. Prefix with something app-specific so it
@@ -58,8 +64,7 @@ fn to_wide(value: &str) -> Vec<u16> {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         // ---- The control's class -------------------------------------
         // Registered once, instanced many times. Note there is nothing
@@ -67,11 +72,11 @@ fn main() {
         // windows or controls.
         let tile_class = WNDCLASSW {
             lpfnWndProc: Some(tile_wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_HAND.0.cast())),
-            hbrBackground: std::ptr::null_mut(), // we paint everything
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_HAND).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH(std::ptr::null_mut()), // we paint everything
             lpszClassName: TILE_CLASS,
-            style: (CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS) as u32,
+            style: CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&tile_class) != 0);
@@ -79,11 +84,11 @@ fn main() {
         // ---- The consumer's class (an ordinary main window) ----------
         let main_class = WNDCLASSW {
             lpfnWndProc: Some(main_wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e67_main"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&main_class) != 0);
@@ -92,20 +97,19 @@ fn main() {
             last_report: "click a tile".to_string(),
         }));
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e67_main"),
             w!("e67 · Custom Control — ColorTile"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             480,
             240,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -136,8 +140,8 @@ unsafe fn layout_tiles(hwnd: HWND) {
         let width = (rect.right - 4 * gap) / 4;
 
         for (i, id) in TILE_IDS.iter().enumerate() {
-            let tile = GetDlgItem(Some(hwnd), *id);
-            if !tile.is_null() {
+            let tile = GetDlgItem(Some(hwnd), *id).unwrap();
+            if !tile.is_invalid() {
                 _ = MoveWindow(
                     tile,
                     gap + i as i32 * (width + gap),
@@ -151,58 +155,57 @@ unsafe fn layout_tiles(hwnd: HWND) {
     }
 }
 
-extern "system" fn main_wndproc(
+unsafe extern "system" fn main_wndproc(
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
             WM_CREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let instance = (*cs).hInstance;
 
                 for (i, id) in TILE_IDS.iter().enumerate() {
                     let tile = CreateWindowExW(
-                        0,
+                        WINDOW_EX_STYLE(0),
                         TILE_CLASS, // the custom class, like "BUTTON"
                         w!(""),     // window text: unused by ColorTile
-                        (WS_CHILD | WS_VISIBLE) as u32,
+                        WS_CHILD | WS_VISIBLE,
                         0,
                         0,
                         0,
                         0, // positioned by layout_tiles
                         Some(hwnd),
-                        Some(*id as usize as HMENU), // control id (fake-HMENU trick)
-                        Some(instance),
+                        Some(HMENU(id as _)), // control id (fake-HMENU trick)
+                        Some(instance.into()),
                         None,
-                    );
-                    debug_assert!(!tile.is_null());
+                    ).expect("CreateWindowExW failed");
                     // Seed the tile's color from its control id — a cheap
                     // per-instance parameter with no lpparam plumbing.
                     SetWindowLongPtrW(tile, GWLP_USERDATA, (i % TILE_COLORS.len()) as isize);
                 }
                 layout_tiles(hwnd);
-                0
+                LRESULT(0)
             }
             WM_SIZE => {
                 layout_tiles(hwnd);
-                0
+                LRESULT(0)
             }
             WM_COMMAND => {
                 // Decode like any other control notification:
                 //   LOWORD(wparam) = control id
                 //   HIWORD(wparam) = notification code
                 //   lparam         = the control's own hwnd
-                let id = (wparam & 0xffff) as i32;
-                let code = ((wparam >> 16) & 0xffff) as i32;
-                let from = lparam as HWND;
+                let id = (wparam.0 & 0xffff) as i32;
+                let code = ((wparam.0 >> 16) & 0xffff) as i32;
+                let from = HWND(lparam.0 as _);
                 if code == TILE_CLICKED && TILE_IDS.contains(&id) {
                     let report = if let Some(state) = main_state_of(hwnd) {
                         // Reading the child's GWLP_USERDATA directly is
@@ -220,12 +223,12 @@ extern "system" fn main_wndproc(
                         );
                         state.last_report.clone()
                     } else {
-                        return 0;
+                        return LRESULT(0);
                     };
                     _ = InvalidateRect(Some(hwnd), None, true);
                     let _ = report;
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -237,18 +240,17 @@ extern "system" fn main_wndproc(
                     let mut r = rect;
                     r.top = rect.bottom - 50;
                     _ = SetBkMode(hdc, TRANSPARENT);
-                    let wide = to_wide(&state.last_report);
+                    let mut wide = to_wide(&state.last_report);
+                    let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        hdc,&mut wide[..wide_len],
                         &mut r,
-                        (DT_CENTER | DT_VCENTER | DT_SINGLELINE) as u32,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                     );
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_NCDESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut MainState;
@@ -260,7 +262,7 @@ extern "system" fn main_wndproc(
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }
@@ -270,14 +272,14 @@ extern "system" fn main_wndproc(
 // ======================================================================
 // The ColorTile control itself
 // ======================================================================
-extern "system" fn tile_wndproc(
+unsafe extern "system" fn tile_wndproc(
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             // The whole per-instance state is "which palette index am I
             // on" — a plain number, so GWLP_USERDATA stores it directly,
             // no Box needed. (The parent seeds it after creation.)
@@ -290,14 +292,14 @@ extern "system" fn tile_wndproc(
                 let index = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as usize % TILE_COLORS.len();
                 let brush = CreateSolidBrush(TILE_COLORS[index]);
                 _ = FillRect(hdc, &rect, brush);
-                _ = DeleteObject(brush as HGDIOBJ);
+                _ = DeleteObject(brush.into());
 
                 // A thin frame so adjacent tiles read as separate.
                 let frame = GetSysColorBrush(COLOR_WINDOWFRAME);
                 _ = FrameRect(hdc, &rect, frame);
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_LBUTTONDOWN => {
                 // Cycle, repaint, and REPORT — the heart of being a
@@ -314,12 +316,12 @@ extern "system" fn tile_wndproc(
                 //   lparam = control hwnd
                 let id = GetWindowLongPtrW(hwnd, GWLP_ID) as usize & 0xffff;
                 let packed = id | ((TILE_CLICKED as usize & 0xffff) << 16);
-                _ = SendMessageW(parent, WM_COMMAND as u32, packed, hwnd as isize);
+                _ = SendMessageW(parent, WM_COMMAND,Some(WPARAM(packed)),Some(LPARAM(hwnd.0 as isize)));
 
                 // WM_PARENTNOTIFY is the other direction parents can
                 // listen on; we deliberately use WM_COMMAND because it is
                 // what BUTTON/EDIT do and what parents already route.
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

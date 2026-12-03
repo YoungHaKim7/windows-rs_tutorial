@@ -16,20 +16,26 @@
 
 use std::iter::once;
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e06_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -45,20 +51,19 @@ fn main() {
         ));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e06_class"), // technique 1: compile-time literal
             PCWSTR::from_raw(title_wide.as_ptr()), // technique 2: runtime
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             240,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -68,9 +73,9 @@ fn main() {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_LBUTTONDOWN => {
                 // ---- Technique 3: HSTRING -----------------------------------
                 // HSTRING is Windows' refcounted string type (the WinRT one).
@@ -80,7 +85,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 let counter = GetTickCount64() / 1000;
                 let title = HSTRING::from(format!("Clicked — uptime {counter} s"));
                 _ = SetWindowTextW(hwnd, &title);
-                0
+                LRESULT(0)
             }
             WM_RBUTTONDOWN => {
                 // ---- Reading text back --------------------------------------
@@ -88,14 +93,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // a buffer you allocate. Then reinterpret the UTF-16.
                 let len = GetWindowTextLengthW(hwnd);
                 let mut buffer = vec![0u16; (len + 1) as usize]; // +1 for NUL
-                let copied = GetWindowTextW(hwnd, PWSTR(buffer.as_mut_ptr()), len + 1);
+                let copied = GetWindowTextW(hwnd,&mut buffer);
                 let text = String::from_utf16_lossy(&buffer[..copied as usize]);
                 println!("Read back from the title bar: {text:?}");
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

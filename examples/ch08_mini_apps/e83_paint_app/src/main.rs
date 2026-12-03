@@ -24,7 +24,14 @@
 //! Run: `cargo run -p e83_paint_app`
 
 use std::io::Write as _;
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDM_COLOR_BASE: usize = 5100; // 5100..5103 = red/green/blue/black
 const IDM_WIDTH_BASE: usize = 5200; // 5201/5203/5206 = 1/3/6 px
@@ -38,7 +45,7 @@ const PALETTE: [(u8, u8, u8); 4] = [
     (0x20, 0x20, 0x20),
 ];
 const WIDTHS: [i32; 3] = [1, 3, 6];
-const BACKGROUND: COLORREF = 0x00FF_FFFF; // the paper: white
+const BACKGROUND: COLORREF = COLORREF(0x00FF_FFFF); // the paper: white
 
 /// One committed or in-flight polyline with its own pen.
 struct Stroke {
@@ -57,16 +64,15 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_CROSS.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_CROSS).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e83_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -79,21 +85,20 @@ fn main() {
         }));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e83_class"),
             w!("e83 · Paint — left draws, right erases"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             720,
             520,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -113,13 +118,14 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn mouse_pos(lparam: LPARAM) -> POINT {
     POINT {
-        x: (lparam & 0xffff) as i16 as i32,
-        y: ((lparam >> 16) & 0xffff) as i16 as i32,
+        x: (lparam.0 & 0xffff) as i16 as i32,
+        y: ((lparam.0 >> 16) & 0xffff) as i16 as i32,
     }
 }
 
@@ -129,13 +135,13 @@ unsafe fn draw_stroke(hdc: HDC, stroke: &Stroke) {
             return;
         }
         let pen = CreatePen(PS_SOLID, stroke.width, stroke.color);
-        let old = SelectObject(hdc, pen as HGDIOBJ);
+        let old = SelectObject(hdc, pen.into());
         _ = MoveToEx(hdc, stroke.pts[0].x, stroke.pts[0].y, None);
         for pt in &stroke.pts[1..] {
             _ = LineTo(hdc, pt.x, pt.y);
         }
         SelectObject(hdc, old);
-        _ = DeleteObject(pen as HGDIOBJ);
+        _ = DeleteObject(pen.into());
     }
 }
 
@@ -156,7 +162,7 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
         // Compatible with the SCREEN dc, not the memory dc (the classic
         // CreateCompatibleBitmap trap — else you get 1x1 monochrome).
         let hbmp = CreateCompatibleBitmap(screen, w, h);
-        let old = SelectObject(mem, hbmp as HGDIOBJ);
+        let old = SelectObject(mem, hbmp.into());
         _ = BitBlt(mem, 0, 0, w, h, Some(screen), 0, 0, SRCCOPY);
 
         // 2. GetDIBits: 24 bpp, bottom-up, BGR.
@@ -166,7 +172,7 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
         bmi.bmiHeader.biHeight = h; // positive = bottom-up rows
         bmi.bmiHeader.biPlanes = 1;
         bmi.bmiHeader.biBitCount = 24;
-        bmi.bmiHeader.biCompression = BI_RGB as u32;
+        bmi.bmiHeader.biCompression = BI_RGB.0;
 
         let stride = (w as usize * 3 + 3) & !3; // rows padded to 4 bytes
         let mut pixels = vec![0u8; stride * h as usize];
@@ -175,14 +181,14 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
             hbmp,
             0,
             h as u32,
-            Some(pixels.as_mut_ptr() as LPVOID),
+            Some(pixels.as_mut_ptr() as *const _),
             &mut bmi,
-            DIB_RGB_COLORS as u32,
+            DIB_RGB_COLORS,
         );
         debug_assert!(copied == h);
 
         SelectObject(mem, old);
-        _ = DeleteObject(hbmp as HGDIOBJ);
+        _ = DeleteObject(hbmp.into());
         _ = DeleteDC(mem);
         _ = ReleaseDC(Some(hwnd), screen);
 
@@ -221,30 +227,30 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
-                let draw_menu = CreatePopupMenu();
+                let draw_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
                 for (i, name) in ["Red", "Green", "Blue", "Black"].iter().enumerate() {
                     let label = format!("&{name}");
                     let wide: Vec<u16> = label.encode_utf16().chain(std::iter::once(0)).collect();
                     _ = AppendMenuW(
                         draw_menu,
-                        MF_STRING as u32,
+                        MF_STRING,
                         IDM_COLOR_BASE + i,
                         PCWSTR::from_raw(wide.as_ptr()),
                     );
                 }
 
                 // Width submenu: radio items 1/3/6.
-                let width_menu = CreatePopupMenu();
+                let width_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
                 for (i, w) in WIDTHS.iter().enumerate() {
                     let label = if *w == 1 {
                         "&Thin (1 px)"
@@ -256,26 +262,25 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     let wide: Vec<u16> = label.encode_utf16().chain(std::iter::once(0)).collect();
                     _ = AppendMenuW(
                         width_menu,
-                        MF_STRING as u32,
+                        MF_STRING,
                         IDM_WIDTH_BASE + *w as usize,
                         PCWSTR::from_raw(wide.as_ptr()),
                     );
                     let _ = i;
                 }
 
-                _ = AppendMenuW(draw_menu, MF_SEPARATOR as u32, 0, w!(""));
+                _ = AppendMenuW(draw_menu, MF_SEPARATOR, 0, w!(""));
                 _ = AppendMenuW(
                     draw_menu,
-                    MF_POPUP as u32,
-                    width_menu as usize,
+                    MF_POPUP,width_menu.0 as usize,
                     w!("&Width"),
                 );
-                _ = AppendMenuW(draw_menu, MF_SEPARATOR as u32, 0, w!(""));
-                _ = AppendMenuW(draw_menu, MF_STRING as u32, IDM_CLEAR, w!("&Clear..."));
-                _ = AppendMenuW(draw_menu, MF_STRING as u32, IDM_SAVE, w!("Save as &BMP..."));
+                _ = AppendMenuW(draw_menu, MF_SEPARATOR, 0, w!(""));
+                _ = AppendMenuW(draw_menu, MF_STRING, IDM_CLEAR, w!("&Clear..."));
+                _ = AppendMenuW(draw_menu, MF_STRING, IDM_SAVE, w!("Save as &BMP..."));
 
-                let bar = CreateMenu();
-                _ = AppendMenuW(bar, MF_POPUP as u32, draw_menu as usize, w!("&Draw"));
+                let bar = CreateMenu().expect("CreateMenu failed");
+                _ = AppendMenuW(bar, MF_POPUP,draw_menu.0 as usize, w!("&Draw"));
                 _ = SetMenu(hwnd, Some(bar));
 
                 // Initial check marks: the menu mirrors state.
@@ -284,16 +289,16 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     (IDM_COLOR_BASE) as u32,
                     (IDM_COLOR_BASE + 3) as u32,
                     (IDM_COLOR_BASE + 3) as u32, // black
-                    MF_BYCOMMAND as u32,
+                    MF_BYCOMMAND,
                 );
                 let _ = CheckMenuRadioItem(
                     width_menu,
                     (IDM_WIDTH_BASE + 1) as u32,
                     (IDM_WIDTH_BASE + 6) as u32,
                     (IDM_WIDTH_BASE + 3) as u32, // 3 px
-                    MF_BYCOMMAND as u32,
+                    MF_BYCOMMAND,
                 );
-                0
+                LRESULT(0)
             }
 
             WM_LBUTTONDOWN | WM_RBUTTONDOWN => {
@@ -301,7 +306,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // in the paper's color.
                 _ = SetCapture(hwnd);
                 if let Some(state) = state_of(hwnd) {
-                    let eraser = message as i32 == WM_RBUTTONDOWN;
+                    let eraser = message == WM_RBUTTONDOWN;
                     let (r, g, b) = PALETTE[state.color_index];
                     state.current = Some(Stroke {
                         pts: vec![mouse_pos(lparam)],
@@ -313,7 +318,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         },
                     });
                 }
-                0
+                LRESULT(0)
             }
 
             WM_MOUSEMOVE => {
@@ -325,7 +330,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     }
                     _ = InvalidateRect(Some(hwnd), None, false);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_LBUTTONUP | WM_RBUTTONUP => {
@@ -339,11 +344,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     }
                     _ = InvalidateRect(Some(hwnd), None, false);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_COMMAND => {
-                let id = wparam & 0xffff;
+                let id = wparam.0 & 0xffff;
                 match id {
                     // Colors: update state, move the radio dot.
                     cid if cid >= IDM_COLOR_BASE && cid < IDM_COLOR_BASE + PALETTE.len() => {
@@ -356,10 +361,9 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             draw_menu,
                             IDM_COLOR_BASE as u32,
                             (IDM_COLOR_BASE + 3) as u32,
-                            cid as u32,
-                            MF_BYCOMMAND as u32,
+                            cid as u32,MF_BYCOMMAND.0,
                         );
-                        0
+                        LRESULT(0)
                     }
 
                     // Widths: ids encode the pixel count (5201/5203/5206).
@@ -376,12 +380,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                     width_menu,
                                     (IDM_WIDTH_BASE + 1) as u32,
                                     (IDM_WIDTH_BASE + 6) as u32,
-                                    wid as u32,
-                                    MF_BYCOMMAND as u32,
+                                    wid as u32,MF_BYCOMMAND.0,
                                 );
                             }
                         }
-                        0
+                        LRESULT(0)
                     }
 
                     IDM_CLEAR => {
@@ -395,7 +398,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 Some(hwnd),
                                 w!("Throw away the whole drawing?"),
                                 w!("e83 Paint"),
-                                (MB_OKCANCEL | MB_ICONQUESTION) as u32,
+                                MB_OKCANCEL | MB_ICONQUESTION,
                             ) == IDOK;
                         if confirmed {
                             if let Some(state) = state_of(hwnd) {
@@ -403,7 +406,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             }
                             _ = InvalidateRect(Some(hwnd), None, true);
                         }
-                        0
+                        LRESULT(0)
                     }
 
                     IDM_SAVE => {
@@ -419,11 +422,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                     Some(hwnd),
                                     &HSTRING::from(format!("Save failed:\n{err}")),
                                     w!("e83 Paint"),
-                                    (MB_OK | MB_ICONERROR) as u32,
+                                    MB_OK | MB_ICONERROR,
                                 );
                             }
                         }
-                        0
+                        LRESULT(0)
                     }
 
                     _ => DefWindowProcW(hwnd, message, wparam, lparam),
@@ -440,7 +443,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // every frame so eraser strokes blend with the surface.
                 let paper = CreateSolidBrush(BACKGROUND);
                 _ = FillRect(hdc, &rc, paper);
-                _ = DeleteObject(paper as HGDIOBJ);
+                _ = DeleteObject(paper.into());
 
                 if let Some(state) = state_of(hwnd) {
                     for stroke in state.strokes.iter() {
@@ -452,7 +455,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -466,7 +469,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

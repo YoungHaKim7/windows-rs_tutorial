@@ -20,7 +20,14 @@
 //!
 //! Run: `cargo run -p e62_font_picker`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::Dialogs::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Main-window button that opens the font dialog.
 const IDC_FONT: i32 = 1001;
@@ -34,35 +41,33 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e62_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e62_class"),
             w!("e62 · Font Picker — the sample wears the choice"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             300,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -79,24 +84,23 @@ fn main() {
                 s.logfont.lfFaceName[i] = u;
             }
             s.font = CreateFontIndirectW(&s.logfont);
-            debug_assert!(!s.font.is_null());
+            debug_assert!(!s.font.is_invalid());
         }
 
         let font_button = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Font..."),
-            (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
             20,
             20,
             100,
             32,
             Some(hwnd),
-            Some(IDC_FONT as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_FONT as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!font_button.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -117,17 +121,17 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
-                if notification == BN_CLICKED as u32 && control_id == IDC_FONT as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
+                if notification == BN_CLICKED && control_id == IDC_FONT as u32 {
                     let mut cf = CHOOSEFONTW {
                         lStructSize: std::mem::size_of::<CHOOSEFONTW>() as u32,
                         hwndOwner: hwnd,
@@ -135,7 +139,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         // (CF_INITTOLOGFONTSTRUCT) and writes the user's
                         // choices back into the same struct on OK.
                         lpLogFont: &mut state.logfont,
-                        Flags: (CF_INITTOLOGFONTSTRUCT | CF_SCREENFONTS | CF_EFFECTS) as u32,
+                        Flags: CF_INITTOLOGFONTSTRUCT | CF_SCREENFONTS | CF_EFFECTS,
                         rgbColors: state.color, // in/out with CF_EFFECTS
                         ..Default::default()
                     };
@@ -150,13 +154,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         // only because no DC selects it at this moment
                         // (WM_PAINT always restores before returning).
                         // Deleting a font a DC still holds = undefined.
-                        if !old_font.is_null() {
-                            _ = DeleteObject(old_font as HGDIOBJ);
+                        if !old_font.is_invalid() {
+                            _ = DeleteObject(old_font.into());
                         }
                         _ = InvalidateRect(Some(hwnd), None, true);
                     }
                 }
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -164,21 +168,20 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 let mut rect = RECT::default();
                 _ = GetClientRect(hwnd, &mut rect);
 
-                let old_font = SelectObject(hdc, state.font as HGDIOBJ);
+                let old_font = SelectObject(hdc, state.font.into());
                 let old_color = SetTextColor(hdc, state.color);
                 _ = SetBkMode(hdc, TRANSPARENT);
 
-                let sample = to_wide("Sphinx of black quartz, judge my vow! 0123");
+                let mut sample = to_wide("Sphinx of black quartz, judge my vow! 0123");
                 let mut r = rect;
                 r.left += 20;
                 r.top += 90;
                 r.right -= 20;
+                let sample_len = sample.len() - 1; // drop the NUL from the length
                 _ = DrawTextW(
-                    hdc,
-                    PCWSTR::from_raw(sample.as_ptr()),
-                    -1,
+                    hdc,&mut sample[..sample_len],
                     &mut r,
-                    (DT_SINGLELINE | DT_VCENTER) as u32,
+                    DT_SINGLELINE | DT_VCENTER,
                 );
 
                 // Describe what's on screen straight from the LOGFONTW.
@@ -200,13 +203,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     -state.logfont.lfHeight,
                     state.logfont.lfWeight
                 ));
-                let info_color = SetTextColor(hdc, 0x404040);
+                let info_color = SetTextColor(hdc, COLORREF(0x404040));
                 _ = TextOutW(
                     hdc,
                     20,
-                    60,
-                    PCWSTR::from_raw(info.as_ptr()),
-                    info.len() as i32 - 1,
+                    60,&info[..info.len() - 1],
                 );
                 SetTextColor(hdc, info_color);
 
@@ -214,13 +215,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 SelectObject(hdc, old_font);
                 _ = SetBkMode(hdc, OPAQUE);
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 // The LAST font dies here — still exactly one delete per
                 // create, just at the other end of the lifetime.
-                if !state.font.is_null() {
-                    _ = DeleteObject(state.font as HGDIOBJ);
+                if !state.font.is_invalid() {
+                    _ = DeleteObject(state.font.into());
                 }
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
                 if !ptr.is_null() {
@@ -228,7 +229,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

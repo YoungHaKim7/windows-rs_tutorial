@@ -28,7 +28,15 @@
 //!
 //! Run: `cargo run -p e84_snake`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const COLS: i32 = 32;
 const ROWS: i32 = 22;
@@ -88,16 +96,15 @@ impl State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e84_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -110,26 +117,25 @@ fn main() {
             right: COLS * CELL,
             bottom: ROWS * CELL,
         };
-        _ = AdjustWindowRect(&mut rc, WS_OVERLAPPEDWINDOW as u32, false);
+        _ = AdjustWindowRect(&mut rc, WS_OVERLAPPEDWINDOW, false);
 
         let state = Box::into_raw(Box::new(State::new()));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e84_class"),
             w!("e84 · Snake — arrows steer"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             rc.right - rc.left,
             rc.bottom - rc.top,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -149,7 +155,8 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 unsafe fn update_title(hwnd: HWND) {
@@ -203,11 +210,11 @@ fn step(state: &mut State) -> bool {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
@@ -215,12 +222,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             WM_CREATE => {
                 _ = SetTimer(Some(hwnd), TIMER_ID, START_MS, None);
                 update_title(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_TIMER => {
-                if wparam != TIMER_ID {
-                    return 0;
+                if wparam.0 != TIMER_ID {
+                    return LRESULT(0);
                 }
                 // Compute the step WITHOUT holding the borrow across the
                 // possible MessageBox below (e65: it re-enters wndproc).
@@ -245,7 +252,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             score_of(hwnd)
                         )),
                         w!("e84 · Snake"),
-                        (MB_RETRYCANCEL | MB_ICONQUESTION) as u32,
+                        MB_RETRYCANCEL | MB_ICONQUESTION,
                     ) == IDRETRY;
                     if retry {
                         if let Some(state) = state_of(hwnd) {
@@ -273,11 +280,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 }
                 update_title(hwnd);
                 _ = InvalidateRect(Some(hwnd), None, false);
-                0
+                LRESULT(0)
             }
 
             WM_KEYDOWN => {
-                let dir = match wparam as i32 {
+                let dir = match VIRTUAL_KEY(wparam.0 as u16) {
                     VK_LEFT => Some((-1, 0)),
                     VK_RIGHT => Some((1, 0)),
                     VK_UP => Some((0, -1)),
@@ -289,7 +296,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 {
                     state.pending_dir = dir;
                 }
-                0
+                LRESULT(0)
             }
 
             WM_PAINT => {
@@ -303,12 +310,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // ---- e26 double buffer: draw offscreen, blit once --
                     let memdc = CreateCompatibleDC(Some(hdc));
                     let bitmap = CreateCompatibleBitmap(hdc, w, h); // compatible with the SCREEN dc!
-                    let old_bitmap = SelectObject(memdc, bitmap as HGDIOBJ);
+                    let old_bitmap = SelectObject(memdc, bitmap.into());
 
                     // Field background.
                     let field = CreateSolidBrush(rgb(0x1E, 0x2A, 0x1E));
                     _ = FillRect(memdc, &rc, field);
-                    _ = DeleteObject(field as HGDIOBJ);
+                    _ = DeleteObject(field.into());
 
                     // Faint checker to make cells readable.
                     let alt = CreateSolidBrush(rgb(0x24, 0x33, 0x24));
@@ -328,12 +335,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             }
                         }
                     }
-                    _ = DeleteObject(alt as HGDIOBJ);
+                    _ = DeleteObject(alt.into());
 
                     if let Some(state) = state_of(hwnd) {
                         // Food: a red dot.
                         let food_brush = CreateSolidBrush(rgb(0xD0, 0x40, 0x40));
-                        let old_brush = SelectObject(memdc, food_brush as HGDIOBJ);
+                        let old_brush = SelectObject(memdc, food_brush.into());
                         _ = Ellipse(
                             memdc,
                             state.food.0 * CELL + 3,
@@ -342,7 +349,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             (state.food.1 + 1) * CELL - 3,
                         );
                         SelectObject(memdc, old_brush);
-                        _ = DeleteObject(food_brush as HGDIOBJ);
+                        _ = DeleteObject(food_brush.into());
 
                         // Snake: body segments, head brighter.
                         for (i, &(x, y)) in state.snake.iter().enumerate() {
@@ -359,19 +366,19 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 },
                                 seg,
                             );
-                            _ = DeleteObject(seg as HGDIOBJ);
+                            _ = DeleteObject(seg.into());
                         }
                     }
 
                     _ = BitBlt(hdc, 0, 0, w, h, Some(memdc), 0, 0, SRCCOPY);
 
                     SelectObject(memdc, old_bitmap);
-                    _ = DeleteObject(bitmap as HGDIOBJ);
+                    _ = DeleteObject(bitmap.into());
                     _ = DeleteDC(memdc);
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -386,7 +393,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             WM_DESTROY => {
                 _ = KillTimer(Some(hwnd), TIMER_ID);
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

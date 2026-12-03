@@ -10,4 +10,10 @@ description.workspace = true
 workspace = true
 # "commctrl" (comctl32.dll) owns InitCommonControlsEx and every PBM_/PBS_
 # progress-bar message and style.
-features = ["winuser", "libloaderapi", "commctrl"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Controls",
+    "Win32_UI_WindowsAndMessaging",
+]

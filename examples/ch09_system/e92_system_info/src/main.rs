@@ -23,39 +23,44 @@
 //!
 //! Run: `cargo run -p e92_system_info`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e92_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e92_class"),
             w!("e92 · System Info — CPU, memory, screens, uptime"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             560,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -105,7 +110,7 @@ fn gather_rows() -> Vec<(String, String)> {
         // dwSize): the struct is versioned by its own size — set it or the
         // call fails and all the fields stay garbage.
         mem.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
-        debug_assert!(GlobalMemoryStatusEx(&mut mem).as_bool());
+        debug_assert!(GlobalMemoryStatusEx(&mut mem).is_ok());
 
         let gib = |bytes: u64| format!("{:.1} GiB", bytes as f64 / (1024.0 * 1024.0 * 1024.0));
         rows.push(("Memory load".into(), format!("{}%", mem.dwMemoryLoad)));
@@ -143,9 +148,9 @@ fn gather_rows() -> Vec<(String, String)> {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -167,37 +172,31 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             20,
                             0,
                             0,
-                            0,
-                            FW_SEMIBOLD,
-                            0,
+                            0,FW_SEMIBOLD.0,
                             0,
                             0,
-                            DEFAULT_CHARSET as u32,
-                            OUT_DEFAULT_PRECIS as u32,
-                            CLIP_DEFAULT_PRECIS as u32,
-                            DEFAULT_QUALITY as u32,
-                            (DEFAULT_PITCH | FF_DONTCARE) as u32,
+                            0,
+                            DEFAULT_CHARSET,
+                            OUT_DEFAULT_PRECIS,
+                            CLIP_DEFAULT_PRECIS,
+                            DEFAULT_QUALITY,(DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
                             w!("Segoe UI"),
                         );
-                        let old = SelectObject(hdc, font as HGDIOBJ);
+                        let old = SelectObject(hdc, font.into());
                         let wide = to_wide(text);
                         _ = TextOutW(
                             hdc,
                             x,
-                            *y,
-                            PCWSTR::from_raw(wide.as_ptr()),
-                            wide.len() as i32 - 1,
+                            *y,&wide[..wide.len() - 1],
                         );
                         SelectObject(hdc, old);
-                        _ = DeleteObject(font as HGDIOBJ);
+                        _ = DeleteObject(font.into());
                     } else {
                         let wide = to_wide(text);
                         _ = TextOutW(
                             hdc,
                             x,
-                            *y,
-                            PCWSTR::from_raw(wide.as_ptr()),
-                            wide.len() as i32 - 1,
+                            *y,&wide[..wide.len() - 1],
                         );
                     }
                     *y += 28;
@@ -212,11 +211,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
                 _ = SetBkMode(hdc, OPAQUE);
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

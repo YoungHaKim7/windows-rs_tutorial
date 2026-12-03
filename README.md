@@ -25,11 +25,11 @@ memory.
 ## Prerequisites
 
 - Windows 10 or 11
-- Rust **stable ≥ 1.100.1** (rustup: `rustup default stable`) — the vendored
-  `windows` crate uses edition 2024
-- No network needed: all dependencies are **path dependencies** into the
-  vendored windows-rs clone in [`windows-rs/`](windows-rs/) (master branch,
-  `windows` 0.100-dev)
+- Rust **stable ≥ 1.100.1** (rustup: `rustup default stable`) — the
+  `windows` crate 0.101 uses edition 2024
+- Dependencies come from crates.io: `windows` 0.101 (plus `windows-window`
+  and `windows-webview` for e97). The workspace pins them in the root
+  `Cargo.toml`.
 
 ## Running an example
 
@@ -41,7 +41,7 @@ cargo run -p e77_notepad
 cargo run -p e99_todo_final
 ```
 
-Build everything at once (first build compiles the vendored `windows` crate
+Build everything at once (first build compiles the `windows` crate
 — expect a few minutes, cached afterwards):
 
 ```

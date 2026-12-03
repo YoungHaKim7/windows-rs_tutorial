@@ -20,7 +20,15 @@
 //!
 //! Run: `cargo run -p e79_calculator_full`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemServices::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDC_DISPLAY: i32 = 100;
 const IDC_HISTORY: i32 = 101;
@@ -105,16 +113,15 @@ fn to_wide(value: &str) -> Vec<u16> {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_BTNFACE + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_BTNFACE.0 + 1) as _),
             lpszClassName: w!("e79_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -122,21 +129,20 @@ fn main() {
         let state = Box::into_raw(Box::new(State::new()));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e79_class"),
             w!("e79 · Calculator (full) — mouse or keyboard"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             320,
             520,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -167,9 +173,9 @@ unsafe fn update_display(hwnd: HWND) {
                 Some(op) => format!("{} {}", format_value(state.accumulator), symbol(op)),
                 None => String::new(),
             };
-            let display = GetDlgItem(Some(hwnd), IDC_DISPLAY);
+            let display = GetDlgItem(Some(hwnd), IDC_DISPLAY).unwrap();
             _ = SetWindowTextW(display, &HSTRING::from(entry));
-            let history = GetDlgItem(Some(hwnd), IDC_HISTORY);
+            let history = GetDlgItem(Some(hwnd), IDC_HISTORY).unwrap();
             _ = SetWindowTextW(history, &HSTRING::from(hist));
         }
     }
@@ -315,12 +321,12 @@ unsafe fn layout(hwnd: HWND) {
         let display_h = 36;
         let bh = 44;
 
-        let history = GetDlgItem(Some(hwnd), IDC_HISTORY);
-        if !history.is_null() {
+        let history = GetDlgItem(Some(hwnd), IDC_HISTORY).unwrap();
+        if !history.is_invalid() {
             _ = MoveWindow(history, m, m, w - 2 * m, hist_h, true);
         }
-        let display = GetDlgItem(Some(hwnd), IDC_DISPLAY);
-        if !display.is_null() {
+        let display = GetDlgItem(Some(hwnd), IDC_DISPLAY).unwrap();
+        if !display.is_invalid() {
             _ = MoveWindow(display, m, m + hist_h, w - 2 * m, display_h, true);
         }
 
@@ -328,8 +334,8 @@ unsafe fn layout(hwnd: HWND) {
         let grid_top = m + hist_h + display_h + m;
         for (r, row) in KEYS.iter().enumerate() {
             for (c, (id, _)) in row.iter().enumerate() {
-                let key = GetDlgItem(Some(hwnd), *id);
-                if !key.is_null() {
+                let key = GetDlgItem(Some(hwnd), *id).unwrap();
+                if !key.is_invalid() {
                     _ = MoveWindow(
                         key,
                         m + c as i32 * (bw + gap),
@@ -344,107 +350,104 @@ unsafe fn layout(hwnd: HWND) {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let instance = (*cs).hInstance;
 
                 // About menu — one item, keeps the keypad clean.
-                let bar = CreateMenu();
-                let help_menu = CreatePopupMenu();
+                let bar = CreateMenu().expect("CreateMenu failed");
+                let help_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
                 _ = AppendMenuW(
                     help_menu,
-                    MF_STRING as u32,
+                    MF_STRING,
                     IDM_ABOUT as usize,
                     w!("&About e79..."),
                 );
-                _ = AppendMenuW(bar, MF_POPUP as u32, help_menu as usize, w!("&Help"));
+                _ = AppendMenuW(bar, MF_POPUP,help_menu.0 as usize, w!("&Help"));
                 _ = SetMenu(hwnd, Some(bar));
 
                 let history = CreateWindowExW(
-                    0,
+                    WINDOW_EX_STYLE(0),
                     w!("STATIC"),
                     w!(""),
-                    (WS_CHILD | WS_VISIBLE | SS_RIGHT) as u32,
+                    WS_CHILD | WS_VISIBLE | SS_RIGHT,
                     0,
                     0,
                     0,
                     0,
                     Some(hwnd),
-                    Some(IDC_HISTORY as usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_HISTORY as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!history.is_null());
+                ).expect("CreateWindowExW failed");
 
                 let display = CreateWindowExW(
-                    WS_EX_CLIENTEDGE as u32,
+                    WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!("0"),
-                    (WS_CHILD | WS_VISIBLE | ES_READONLY | ES_RIGHT) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | ES_READONLY as u32 | ES_RIGHT as u32),
                     0,
                     0,
                     0,
                     0,
                     Some(hwnd),
-                    Some(IDC_DISPLAY as usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(IDC_DISPLAY as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!display.is_null());
+                ).expect("CreateWindowExW failed");
 
                 for row in KEYS.iter() {
                     for (id, label) in row.iter() {
                         let wide = to_wide(label);
                         let key = CreateWindowExW(
-                            0,
+                            WINDOW_EX_STYLE(0),
                             w!("BUTTON"),
                             PCWSTR::from_raw(wide.as_ptr()),
-                            (WS_CHILD | WS_VISIBLE) as u32,
+                            WS_CHILD | WS_VISIBLE,
                             0,
                             0,
                             0,
                             0,
                             Some(hwnd),
-                            Some(*id as usize as HMENU),
-                            Some(instance),
+                            Some(HMENU(id as _)),
+                            Some(instance.into()),
                             None,
-                        );
-                        debug_assert!(!key.is_null());
+                        ).expect("CreateWindowExW failed");
                     }
                 }
 
                 layout(hwnd);
                 // Keyboard starts at the MAIN window (see WM_COMMAND).
                 _ = SetFocus(Some(hwnd));
-                0
+                LRESULT(0)
             }
 
             WM_SIZE => {
                 layout(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_CHAR => {
                 // wparam is the CHARACTER code (post-TranslateMessage),
                 // so digits/operators arrive as their ASCII values and
                 // Enter/Esc/Backspace as \r / \x1b / \x08.
-                on_key(hwnd, wparam as i32);
-                0
+                on_key(hwnd, wparam.0 as i32);
+                LRESULT(0)
             }
 
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let id = (wparam & 0xffff) as i32;
-                if notification != BN_CLICKED as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let id = (wparam.0 & 0xffff) as i32;
+                if notification != BN_CLICKED {
                     return DefWindowProcW(hwnd, message, wparam, lparam);
                 }
 
@@ -457,11 +460,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 Keyboard: digits, . + - * / % , # = ± ,\n\
                                 Enter = equals , Backspace , Esc = C."),
                             w!("About e79"),
-                            (MB_OK | MB_ICONINFORMATION) as u32,
+                            MB_OK | MB_ICONINFORMATION,
                         );
                         // A MessageBox also steals focus; take it back.
                         _ = SetFocus(Some(hwnd));
-                        return 0;
+                        return LRESULT(0);
                     }
 
                     IDC_SIGN => {
@@ -492,7 +495,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // would swallow every subsequent keystroke), so hand it
                 // back to the main window — WM_CHAR lives there.
                 _ = SetFocus(Some(hwnd));
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -506,7 +509,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

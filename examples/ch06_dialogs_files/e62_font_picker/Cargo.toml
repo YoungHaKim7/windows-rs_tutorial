@@ -11,4 +11,10 @@ workspace = true
 # "commdlg" (comdlg32.dll) provides ChooseFontW and CHOOSEFONTW;
 # LOGFONTW/CreateFontIndirectW come via "wingdi" (pulled in by winuser),
 # but we name it for honesty since the struct lives there.
-features = ["winuser", "libloaderapi", "commdlg", "wingdi"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_WindowsAndMessaging",
+]

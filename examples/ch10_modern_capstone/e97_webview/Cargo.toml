@@ -8,11 +8,7 @@ description.workspace = true
 
 # The ONE example allowed crates beyond `windows` (STYLE.md rule 8):
 # windows-webview hosts a real WebView2 browser inside a windows-window.
-# It mirrors the vendored sample at windows-rs/crates/samples/webview/minimal.
-[dependencies.windows]
-workspace = true
-default-features = true
-
+# It mirrors the sample at windows-rs/crates/samples/webview/minimal.
 [dependencies.windows-window]
 workspace = true
 

@@ -24,7 +24,14 @@
 //!
 //! Run: `cargo run -p e69_owner_draw_button`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Control ids of the two owner-draw buttons.
 const IDC_BLUE: i32 = 1001;
@@ -38,16 +45,15 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e69_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -57,21 +63,20 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e69_class"),
             w!("e69 · Owner-Draw Buttons — WM_DRAWITEM paints these"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             520,
             300,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -91,7 +96,8 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -125,25 +131,25 @@ unsafe fn layout_buttons(hwnd: HWND) {
         let gap = 20;
         let width = (rc.right - 3 * gap) / 2;
         for (i, id) in [IDC_BLUE, IDC_GREEN].iter().enumerate() {
-            let btn = GetDlgItem(Some(hwnd), *id);
-            if !btn.is_null() {
+            let btn = GetDlgItem(Some(hwnd), *id).unwrap();
+            if !btn.is_invalid() {
                 _ = MoveWindow(btn, gap + i as i32 * (width + gap), 40, width, 90, true);
             }
         }
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let instance = (*cs).hInstance;
                 for id in [IDC_BLUE, IDC_GREEN] {
                     // BS_OWNERDRAW is the whole trick: after this the button
@@ -151,41 +157,40 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // arrives in our WM_DRAWITEM. It still does ALL the
                     // interaction logic (press detection, clicks, focus).
                     let btn = CreateWindowExW(
-                        0,
+                        WINDOW_EX_STYLE(0),
                         w!("BUTTON"),
                         w!("owner-drawn — you never see this text"),
-                        (WS_CHILD | WS_VISIBLE | BS_OWNERDRAW) as u32,
+                        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_OWNERDRAW as u32),
                         0,
                         0,
                         0,
                         0, // sized by layout_buttons
                         Some(hwnd),
-                        Some(id as usize as HMENU),
-                        Some(instance),
+                        Some(HMENU(id as _)),
+                        Some(instance.into()),
                         None,
-                    );
-                    debug_assert!(!btn.is_null());
+                    ).expect("CreateWindowExW failed");
                 }
                 layout_buttons(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_SIZE => {
                 layout_buttons(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_DRAWITEM => {
-                let dis = lparam as *const DRAWITEMSTRUCT;
-                if (*dis).CtlType as i32 != ODT_BUTTON {
+                let dis = lparam.0 as *const DRAWITEMSTRUCT;
+                if (*dis).CtlType != ODT_BUTTON.0 {
                     // Not ours (theoretically other control kinds could
                     // owner-draw too) — let the default path have it.
                     return DefWindowProcW(hwnd, message, wparam, lparam);
                 }
 
                 let (_, top_color, bottom_color) = button_theme((*dis).CtlID as i32);
-                let pressed = (*dis).itemState as i32 & ODS_SELECTED != 0;
-                let focused = (*dis).itemState as i32 & ODS_FOCUS != 0;
+                let pressed = (*dis).itemState.0 & ODS_SELECTED.0 != 0;
+                let focused = (*dis).itemState.0 & ODS_FOCUS.0 != 0;
 
                 let hdc = (*dis).hDC;
                 let rc = (*dis).rcItem; // our canvas, in button coords
@@ -204,7 +209,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     },
                     brush_top,
                 );
-                _ = DeleteObject(brush_top as HGDIOBJ);
+                _ = DeleteObject(brush_top.into());
                 let brush_bottom = CreateSolidBrush(bottom_color);
                 _ = FillRect(
                     hdc,
@@ -215,7 +220,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     },
                     brush_bottom,
                 );
-                _ = DeleteObject(brush_bottom as HGDIOBJ);
+                _ = DeleteObject(brush_bottom.into());
 
                 // The pressed illusion: nudge the label 1px down-right while
                 // the button is held. That single pixel is the entire 3D
@@ -231,19 +236,18 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0xFF, 0xFF, 0xFF));
                 let (caption, _, _) = button_theme((*dis).CtlID as i32);
-                let wide = to_wide(caption);
+                let mut wide = to_wide(caption);
+                let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,
-                    PCWSTR::from_raw(wide.as_ptr()),
-                    -1,
+                    hdc,&mut wide[..wide_len],
                     &mut label,
-                    (DT_CENTER | DT_VCENTER | DT_SINGLELINE) as u32,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 );
 
                 // A rim in the dark tone ties the bands together.
                 let rim = CreateSolidBrush(bottom_color);
                 _ = FrameRect(hdc, &rc, rim);
-                _ = DeleteObject(rim as HGDIOBJ);
+                _ = DeleteObject(rim.into());
 
                 // The keyboard-focus dots. DrawFocusRect is XOR-based, which
                 // is why it takes no color — and why it vanishes again when
@@ -255,23 +259,23 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 }
 
                 // "Handled": return nonzero so nobody else tries to draw.
-                1
+                LRESULT(1)
             }
 
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
                 // The interaction half is still 100% BUTTON control: clicks
                 // arrive as ordinary BN_CLICKED notifications. Owner-draw
                 // changed the PAINT, never the input plumbing.
-                if notification == BN_CLICKED as u32
+                if notification == BN_CLICKED
                     && let Some(state) = state_of(hwnd)
                 {
                     let index = if control_id == IDC_BLUE as u32 { 0 } else { 1 };
                     state.clicks[index] += 1;
                     _ = InvalidateRect(Some(hwnd), None, true);
                 }
-                0
+                LRESULT(0)
             }
 
             WM_PAINT => {
@@ -288,30 +292,28 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         "{}: {} clicks    {}: {} clicks",
                         blue, state.clicks[0], green, state.clicks[1]
                     );
-                    let wide = to_wide(&report);
+                    let mut wide = to_wide(&report);
                     let mut area = rc;
                     area.top = rc.bottom - 60;
+                    let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        hdc,&mut wide[..wide_len],
                         &mut area,
-                        (DT_CENTER | DT_SINGLELINE) as u32,
+                        DT_CENTER | DT_SINGLELINE,
                     );
-                    let hint = to_wide("hold a button down: the label shifts 1px (ODS_SELECTED)");
+                    let mut hint = to_wide("hold a button down: the label shifts 1px (ODS_SELECTED)");
                     let mut hint_area = rc;
                     hint_area.top = rc.bottom - 36;
+                    let hint_len = hint.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,
-                        PCWSTR::from_raw(hint.as_ptr()),
-                        -1,
+                        hdc,&mut hint[..hint_len],
                         &mut hint_area,
-                        (DT_CENTER | DT_SINGLELINE) as u32,
+                        DT_CENTER | DT_SINGLELINE,
                     );
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -325,7 +327,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

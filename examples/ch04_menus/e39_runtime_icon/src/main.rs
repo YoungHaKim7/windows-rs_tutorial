@@ -28,7 +28,13 @@
 //!
 //! Run: `cargo run -p e39_runtime_icon`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const SIZE: i32 = 32; // icon dimensions (px)
 
@@ -95,7 +101,7 @@ unsafe fn build_icon() -> HICON {
         // nplanes=1 always; the bit count selects the depth.
         let hbm_color = CreateBitmap(SIZE, SIZE, 1, 32, Some(color_bits.as_ptr().cast()));
         let hbm_mask = CreateBitmap(SIZE, SIZE, 1, 1, Some(mask_bits.as_ptr().cast()));
-        debug_assert!(!hbm_color.is_null() && !hbm_mask.is_null());
+        debug_assert!(!hbm_color.is_invalid() && !hbm_mask.is_invalid());
 
         let mut info = ICONINFO {
             fIcon: BOOL(1), // 1 = icon (0 would make a cursor; then the
@@ -111,45 +117,43 @@ unsafe fn build_icon() -> HICON {
 
         // CreateIconIndirect uses the bitmaps at creation; afterwards the
         // caller still owns them — delete or they leak.
-        _ = DeleteObject(hbm_color as HGDIOBJ);
-        _ = DeleteObject(hbm_mask as HGDIOBJ);
+        _ = DeleteObject(hbm_color.into());
+        _ = DeleteObject(hbm_mask.into());
         icon
     }
 }
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
+            hInstance: instance.into(),
             // hIcon left NULL on purpose: we set it at runtime below —
             // the class icon is only the *default*.
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e39_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e39_class"),
             w!("e39 · Runtime Icon — look at the title bar"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             480,
             420,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -162,8 +166,8 @@ fn main() {
         // for both — a real app would provide 16×16 and 32/48×48.
         // WM_SETICON does NOT transfer ownership: we still destroy it in
         // WM_DESTROY.
-        _ = SendMessageW(hwnd, WM_SETICON as u32, ICON_SMALL as usize, icon as isize);
-        _ = SendMessageW(hwnd, WM_SETICON as u32, ICON_BIG as usize, icon as isize);
+        _ = SendMessageW(hwnd, WM_SETICON,Some(WPARAM(ICON_SMALL as usize)),Some(LPARAM(icon as isize)));
+        _ = SendMessageW(hwnd, WM_SETICON,Some(WPARAM(ICON_BIG as usize)),Some(LPARAM(icon as isize)));
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -181,20 +185,21 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -221,7 +226,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 },
                                 brush,
                             );
-                            _ = DeleteObject(brush as HGDIOBJ);
+                            _ = DeleteObject(brush.into());
                         }
                     }
                 }
@@ -232,13 +237,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = TextOutW(
                     hdc,
                     12,
-                    rc.bottom - 30,
-                    PCWSTR::from_raw(caption.as_ptr()),
-                    -1,
+                    rc.bottom - 30,&caption[..caption.len() - 1],
                 );
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 if let Some(icon) = state.icon {
@@ -250,7 +253,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

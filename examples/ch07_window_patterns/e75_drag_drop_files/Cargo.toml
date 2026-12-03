@@ -10,4 +10,10 @@ description.workspace = true
 workspace = true
 # "shellapi" provides the WM_DROPFILES trio: DragAcceptFiles,
 # DragQueryFileW, DragFinish (shell32 owns shell drag-drop).
-features = ["winuser", "libloaderapi", "wingdi", "shellapi"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]

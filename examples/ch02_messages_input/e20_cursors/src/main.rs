@@ -19,42 +19,46 @@
 //!
 //! Run: `cargo run -p e20_cursors`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
+            hInstance: instance.into(),
             // NULL class cursor: "I'll manage cursors myself." If we left
             // IDC_ARROW here, Windows would snap the arrow back on every
             // mouse move and our SetCursor calls would flicker and lose.
             hCursor: std::ptr::null_mut(),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e20_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e20_class"),
             w!("e20 · Cursors — sweep the mouse across the quadrants"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             480,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -65,17 +69,18 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_SETCURSOR => {
                 // lparam = MAKELONG(hit-test, mouse-message). Only take
                 // over when the question is about the CLIENT area — frame
                 // zones (resize borders etc.) keep default behavior.
-                let hit = (lparam & 0xffff) as u16 as i32;
+                let hit = (lparam.0 & 0xffff) as u16 as i32;
                 if hit == HTCLIENT {
                     // Where is the mouse in client coordinates right now?
                     let mut point = POINT::default();
@@ -88,10 +93,10 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     let bottom_half = point.y >= rect.bottom / 2;
 
                     let cursor = match (right_half, bottom_half) {
-                        (false, false) => LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-                        (true, false) => LoadCursorW(None, PCWSTR(IDC_CROSS.0.cast())),
-                        (false, true) => LoadCursorW(None, PCWSTR(IDC_HAND.0.cast())),
-                        (true, true) => LoadCursorW(None, PCWSTR(IDC_WAIT.0.cast())),
+                        (false, false) => LoadCursorW(None, IDC_ARROW),
+                        (true, false) => LoadCursorW(None, IDC_CROSS),
+                        (false, true) => LoadCursorW(None, IDC_HAND),
+                        (true, true) => LoadCursorW(None, IDC_WAIT),
                     };
 
                     // Remember: the system resets the cursor on mouse
@@ -102,7 +107,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // Returning TRUE (1): "handled, don't touch it."
                     // Falling back to DefWindowProcW would re-apply the
                     // (null) class cursor, i.e. erase our choice.
-                    1
+                    LRESULT(1)
                 } else {
                     DefWindowProcW(hwnd, message, wparam, lparam)
                 }
@@ -161,24 +166,22 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 for (r, color, label) in quads {
                     let brush = CreateSolidBrush(color);
                     FillRect(hdc, &r, brush);
-                    _ = DeleteObject(brush as HGDIOBJ);
+                    _ = DeleteObject(brush.into());
                     let wide = to_wide(label);
                     _ = SetBkMode(hdc, TRANSPARENT);
                     _ = TextOutW(
                         hdc,
                         r.left + 20,
-                        r.top + 20,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        r.top + 20,&wide[..wide.len() - 1],
                     );
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

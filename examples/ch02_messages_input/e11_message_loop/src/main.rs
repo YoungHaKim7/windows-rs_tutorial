@@ -16,39 +16,43 @@
 //!
 //! Run: `cargo run -p e11_message_loop`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e11_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e11_class"),
             w!("e11 · Message Loop — watch the console"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             320,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         // The pump. Note what each stage knows:
         let mut message = MSG::default();
@@ -75,7 +79,7 @@ fn main() {
         //
         //     loop {
         //         while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
-        //             if msg.message == WM_QUIT as u32 { return; }
+        //             if msg.message == WM_QUIT { return; }
         //             _ = TranslateMessage(&msg);
         //             DispatchMessageW(&msg);
         //         }
@@ -86,7 +90,7 @@ fn main() {
 
 /// Human-readable name for the messages worth recognizing on sight.
 fn message_name(id: u32) -> String {
-    let name = match id as i32 {
+    let name = match id {
         WM_PAINT => "WM_PAINT",
         WM_SIZE => "WM_SIZE",
         WM_MOVE => "WM_MOVE",
@@ -117,11 +121,11 @@ fn print_message(where_: &str, msg: &MSG) {
     );
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         // The same message arrives here (via DispatchMessageW) right after
         // the pump printed it — compare the console lines to feel the path.
-        if message as i32 != WM_PAINT {
+        if message != WM_PAINT {
             // (WM_PAINT fires constantly; printing it would drown the rest.
             // Temporarily remove this filter if you want the full firehose.)
             let m = MSG {
@@ -134,10 +138,10 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             print_message("wnd  ", &m);
         }
 
-        match message as i32 {
+        match message {
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

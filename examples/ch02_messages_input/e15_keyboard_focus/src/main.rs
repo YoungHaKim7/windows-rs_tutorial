@@ -18,7 +18,14 @@
 //!
 //! Run: `cargo run -p e15_keyboard_focus`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const TEXT_X: i32 = 32; // where the text line starts
 const TEXT_Y: i32 = 60;
@@ -32,36 +39,34 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
+            hInstance: instance.into(),
             // An I-beam says "you can type here".
-            hCursor: LoadCursorW(None, PCWSTR(IDC_IBEAM.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hCursor: LoadCursorW(None, IDC_IBEAM).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e15_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e15_class"),
             w!("e15 · Keyboard Focus — type something"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             220,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -99,9 +104,7 @@ unsafe fn text_width(hwnd: HWND, text: &str) -> i32 {
         let wide: Vec<u16> = text.encode_utf16().collect();
         let mut size = SIZE::default();
         _ = GetTextExtentPoint32W(
-            hdc,
-            PCWSTR::from_raw(wide.as_ptr()),
-            wide.len() as i32,
+            hdc,&wide[..wide.len() - 1],
             &mut size,
         );
         ReleaseDC(Some(hwnd), hdc);
@@ -109,13 +112,13 @@ unsafe fn text_width(hwnd: HWND, text: &str) -> i32 {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_SETFOCUS => {
                 // We now own the keyboard. The caret is a system-wide
                 // singleton: create ours (2px wide, one line tall), put it
@@ -125,7 +128,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = SetCaretPos(TEXT_X + text_width(hwnd, &state.text), TEXT_Y);
                 _ = ShowCaret(Some(hwnd));
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
             WM_KILLFOCUS => {
                 // Someone else gets the keyboard: give the caret back.
@@ -133,10 +136,10 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = HideCaret(Some(hwnd));
                 _ = DestroyCaret();
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
             WM_CHAR => {
-                match wparam as u32 {
+                match wparam.0 as u32 {
                     0x08 => {
                         // Backspace arrives as a control character.
                         state.text.pop();
@@ -152,7 +155,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // The text changed, so the caret moves and we repaint.
                 _ = SetCaretPos(TEXT_X + text_width(hwnd, &state.text), TEXT_Y);
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -183,10 +186,10 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = TextOutW(hdc, 16, 16, status, -1);
 
                 let wide = to_wide(&state.text);
-                _ = TextOutW(hdc, TEXT_X, TEXT_Y, PCWSTR::from_raw(wide.as_ptr()), -1);
+                _ = TextOutW(hdc, TEXT_X, TEXT_Y, &wide[..wide.len() - 1]);
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -195,7 +198,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

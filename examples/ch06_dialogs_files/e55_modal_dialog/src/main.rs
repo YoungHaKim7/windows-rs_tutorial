@@ -29,58 +29,61 @@
 //!
 //! Run: `cargo run -p e55_modal_dialog`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Main-window button that opens the dialog.
 const IDC_SHOW: i32 = 1001;
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e55_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e55_class"),
             w!("e55 · Modal Dialog — built in memory, no .rc file"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             460,
             220,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let show = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Show the modal dialog"),
-            (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
             20,
             30,
             180,
             32,
             Some(hwnd),
-            Some(IDC_SHOW as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_SHOW as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!show.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -140,8 +143,8 @@ impl TemplateBuilder {
             self.word(0);
         }
     }
-    fn as_lpcdlgtemplate(&self) -> LPCDLGTEMPLATEW {
-        unsafe { self.words.as_ptr().add(self.start) as LPCDLGTEMPLATEW }
+    fn as_lpcdlgtemplate(&self) -> *const DLGTEMPLATE {
+        unsafe { self.words.as_ptr().add(self.start) as *const DLGTEMPLATE }
     }
 }
 
@@ -155,7 +158,7 @@ fn build_template() -> TemplateBuilder {
         // DS_MODALFRAME = the thick modal border. DS_CENTER = open centered
         // on the owner (x/y below are then relative offsets of 0).
         // (WS_POPUP is a u32 constant in this crate — mind the cast dance.)
-        WS_POPUP | (WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER) as u32,
+        WS_POPUP | WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0 | DS_MODALFRAME as u32 | DS_CENTER as u32),
     );
     t.dword(0); // dwExtendedStyle: none
     t.word(1); // cdit: count of DLGITEMTEMPLATEs that follow — one button
@@ -184,11 +187,11 @@ fn build_template() -> TemplateBuilder {
         // what makes dialogs' Tab-key navigation include this button.
         // BS_DEFPUSHBUTTON = default button (Enter fires it → WM_COMMAND
         // with this id).
-        (WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON) as u32,
+        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_DEFPUSHBUTTON as u32),
     );
     t.dword(0); // dwExtendedStyle: none
     t.i16s(&[65, 38, 50, 14]); // x, y, cx, cy — dialog units again
-    t.word(IDOK as u16); // id: what WM_COMMAND reports for this control
+    t.word(IDOK.0 as u16); // id: what WM_COMMAND reports for this control
 
     // class: either a window-class string, or the shortcut — 0xFFFF
     // followed by a predefined class ATOM: 0x0080 BUTTON, 0x0081 EDIT,
@@ -208,9 +211,9 @@ fn build_template() -> TemplateBuilder {
 // ======================================================================
 // The dialog procedure — a different beast from a wndproc.
 // ======================================================================
-extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> INT_PTR {
+unsafe extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
     unsafe {
-        match message as i32 {
+        match message {
             // First message the dialog ever receives — the controls exist
             // already (the manager created them from the template). Return
             // TRUE so the manager sets focus to the (first WS_TABSTOP)
@@ -224,13 +227,13 @@ extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPA
             // Enter → IDOK, Esc → IDCANCEL (the dialog manager maps the
             // keys for you — that is a large part of what "dialog" buys).
             WM_COMMAND => {
-                let id = (wparam & 0xffff) as u32;
-                match id as i32 {
+                let id = (wparam.0 & 0xffff) as u32;
+                match id {
                     IDOK | IDCANCEL => {
                         // The ONLY way a modal dialog ends. The second
                         // argument rides back as DialogBoxIndirect's
                         // return value — callers use it like a result code.
-                        _ = EndDialog(hdlg, id as INT_PTR);
+                        _ = EndDialog(hdlg, id as isize);
                         1 // "handled"
                     }
                     _ => 0,
@@ -240,7 +243,7 @@ extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPA
             // dialog would NOT actually end (DestroyWindow alone doesn't
             // settle a DialogBox; EndDialog does).
             WM_CLOSE => {
-                _ = EndDialog(hdlg, IDCANCEL as INT_PTR);
+                _ = EndDialog(hdlg, IDCANCEL.0 as isize);
                 1
             }
             // CRITICAL difference from wndproc: no DefWindowProcW. Return 0
@@ -252,13 +255,13 @@ extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPA
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
-                if notification == BN_CLICKED as u32 && control_id == IDC_SHOW as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
+                if notification == BN_CLICKED && control_id == IDC_SHOW as u32 {
                     // Build the template fresh on every click (the dialog
                     // machinery reads it synchronously; it could as well be
                     // built once and reused).
@@ -269,16 +272,16 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // 0 here) would surface as WM_INITDIALOG's lparam —
                     // that's e57's whole trick.
                     let result = DialogBoxIndirectParamW(
-                        Some(GetModuleHandleW(PCWSTR::null())),
+                        Some(GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed").into()),
                         template.as_lpcdlgtemplate(),
                         Some(hwnd),
                         Some(dlgproc),
                         0,
                     );
                     // -1 means the call itself failed (bad template...).
-                    let what = match result as i32 {
-                        IDOK => "IDOK",
-                        IDCANCEL => "IDCANCEL",
+                    let what = match result {
+                        x if x == IDOK.0 as isize => "IDOK",
+                        x if x == IDCANCEL.0 as isize => "IDCANCEL",
                         _ => "call failed",
                     };
                     _ = SetWindowTextW(
@@ -286,11 +289,11 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         &HSTRING::from(format!("e55 · dialog returned {what}")),
                     );
                 }
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

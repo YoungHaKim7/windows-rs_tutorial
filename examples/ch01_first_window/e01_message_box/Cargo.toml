@@ -8,4 +8,4 @@ description.workspace = true
 
 [dependencies.windows]
 workspace = true
-features = ["winuser"]
+features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"]

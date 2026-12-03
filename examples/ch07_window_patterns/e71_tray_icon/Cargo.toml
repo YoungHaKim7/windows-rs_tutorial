@@ -10,4 +10,10 @@ description.workspace = true
 workspace = true
 # "shellapi" provides Shell_NotifyIconW / NOTIFYICONDATAW (the notification
 # area lives in shell32), plus DragAcceptFiles used by e75.
-features = ["winuser", "libloaderapi", "shellapi"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]

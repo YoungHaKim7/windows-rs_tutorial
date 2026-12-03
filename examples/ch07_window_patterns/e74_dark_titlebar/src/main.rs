@@ -26,7 +26,14 @@
 //!
 //! Run: `cargo run -p e74_dark_titlebar`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Dwm::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// DWMWA_USE_IMMERSIVE_DARK_MODE as a raw number: 19 on Win10 1809–2004,
 /// 20 from 20H1 on. The vendored constant is 20; we also poke 19 so the
@@ -41,19 +48,18 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
             // The brush is fixed; WM_PAINT overlays client colors to
             // match the frame, since a dark frame over a white client
             // would look unfinished.
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e74_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -61,21 +67,20 @@ fn main() {
         let state = Box::into_raw(Box::new(State { dark: true }));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e74_class"),
             w!("e74 · Dark Title Bar — press D to flip"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             320,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -95,7 +100,8 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -110,7 +116,7 @@ unsafe fn set_dword_attribute(hwnd: HWND, attribute: u32, value: u32) {
         _ = DwmSetWindowAttribute(
             hwnd,
             attribute,
-            &value as *const u32 as LPCVOID, // pvAttribute: pointer to the value
+            &value as *const u32 as *const _, // pvAttribute: pointer to the value
             std::mem::size_of::<u32>() as u32, // cbAttribute: its size
         )
         .ok();
@@ -126,44 +132,44 @@ unsafe fn apply_theme(hwnd: HWND) {
         //    them works on anything Win10 1809+, which is the floor this
         //    attribute ever existed on.
         let on = state.dark as u32;
-        set_dword_attribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE as u32, on);
+        set_dword_attribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, on);
         set_dword_attribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_19, on);
 
         // 2) Explicit caption + text colors (Win11+; silently no-ops
         //    below). DWMWA_COLOR_DEFAULT hands the choice back to the OS.
         if state.dark {
-            set_dword_attribute(hwnd, DWMWA_CAPTION_COLOR as u32, rgb(0x20, 0x20, 0x20));
-            set_dword_attribute(hwnd, DWMWA_TEXT_COLOR as u32, rgb(0xF0, 0xF0, 0xF0));
+            set_dword_attribute(hwnd, DWMWA_CAPTION_COLOR, rgb(0x20, 0x20, 0x20));
+            set_dword_attribute(hwnd, DWMWA_TEXT_COLOR, rgb(0xF0, 0xF0, 0xF0));
         } else {
-            set_dword_attribute(hwnd, DWMWA_CAPTION_COLOR as u32, DWMWA_COLOR_DEFAULT);
-            set_dword_attribute(hwnd, DWMWA_TEXT_COLOR as u32, DWMWA_COLOR_DEFAULT);
+            set_dword_attribute(hwnd, DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT);
+            set_dword_attribute(hwnd, DWMWA_TEXT_COLOR, DWMWA_COLOR_DEFAULT);
         }
 
         _ = InvalidateRect(Some(hwnd), None, true);
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
                 apply_theme(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_KEYDOWN => {
-                if wparam as i32 == 'D' as i32 {
+                if wparam.0 as i32 == 'D' as i32 {
                     if let Some(state) = state_of(hwnd) {
                         state.dark = !state.dark;
                     }
                     apply_theme(hwnd);
-                    0
+                    LRESULT(0)
                 } else {
                     DefWindowProcW(hwnd, message, wparam, lparam)
                 }
@@ -177,7 +183,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
                 let Some(state) = state_of(hwnd) else {
                     _ = EndPaint(hwnd, &ps);
-                    return 0;
+                    return LRESULT(0);
                 };
 
                 // Client area follows the frame so the whole window reads
@@ -190,26 +196,25 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 };
                 let brush = CreateSolidBrush(bg);
                 _ = FillRect(hdc, &rc, brush);
-                _ = DeleteObject(brush as HGDIOBJ);
+                _ = DeleteObject(brush.into());
 
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, fg);
-                let wide = to_wide(&format!(
+                let mut wide = to_wide(&format!(
                     "theme: {note}\n\nDWMWA_USE_IMMERSIVE_DARK_MODE tried as 20 AND 19.\n\
                      caption/text colors: Win11+ only — older builds just ignore them\n\
                      (that is why every Dwm call here drops its HRESULT on purpose).\n\n\
                      press D to flip."
                 ));
+                let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,
-                    PCWSTR::from_raw(wide.as_ptr()),
-                    -1,
+                    hdc,&mut wide[..wide_len],
                     &mut rc,
-                    (DT_CENTER | DT_VCENTER | DT_WORDBREAK) as u32,
+                    DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                 );
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -223,7 +228,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

@@ -21,7 +21,13 @@
 //!
 //! Run: `cargo run -p e29_resize_aware`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 #[derive(Default)]
 struct State {
@@ -33,39 +39,37 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e29_class"),
             // CS_HREDRAW / CS_VREDRAW: redraw the whole client area on any
             // horizontal / vertical size change. For a layout that tracks
             // the window shape these are what make resize look correct —
             // comment them out and watch centered content smear.
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e29_class"),
             w!("e29 · Resize — content follows the window"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             640,
             440,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -86,26 +90,27 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_SIZE => {
                 // wparam tells you WHY the size changed. User programs can
                 // mostly ignore it (layout is the same), but it matters for
                 // things you only do on genuine user resizes — and it is a
                 // lifesaver for logging/debugging size storms.
-                state.last_reason = match wparam as i32 {
+                state.last_reason = match wparam.0 as u32 {
                     SIZE_RESTORED => "SIZE_RESTORED (drag/restore)",
                     SIZE_MINIMIZED => "SIZE_MINIMIZED",
                     SIZE_MAXIMIZED => "SIZE_MAXIMIZED",
@@ -114,14 +119,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // The new client size comes packed in lparam — signed 16-bit
                 // halves, same layout as mouse coordinates.
                 state.client = (
-                    (lparam & 0xffff) as u16 as i32,
-                    ((lparam >> 16) & 0xffff) as u16 as i32,
+                    (lparam.0 & 0xffff) as u16 as i32,
+                    ((lparam.0 >> 16) & 0xffff) as u16 as i32,
                 );
                 // No InvalidateRect needed: with CS_HREDRAW|CS_VREDRAW the
                 // whole client area was already invalidated before WM_SIZE
                 // reached us. (It still reaches us before the WM_PAINT —
                 // the classic place to re-layout children or re-wrap text.)
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -138,7 +143,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // ---- Concentric rings, dead center ------------------------
                 // Radius tracks min(w,h) so the rings fit any aspect ratio.
                 let pen = CreatePen(PS_SOLID, 2, rgb(0x30, 0x60, 0xB0));
-                let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+                let old_pen = SelectObject(hdc, pen.into());
                 let base = (w.min(h) / 2 - 20).max(10);
                 for i in 1..=4 {
                     let r = base * i / 4;
@@ -147,13 +152,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
                 // ---- Diagonals corner-to-corner: they visibly re-aim -----
                 let thin = CreatePen(PS_DOT, 1, rgb(0xA0, 0x40, 0x40));
-                SelectObject(hdc, thin as HGDIOBJ);
+                SelectObject(hdc, thin.into());
                 _ = MoveToEx(hdc, 0, 0, None);
                 _ = LineTo(hdc, w, h);
                 _ = MoveToEx(hdc, w, 0, None);
                 _ = LineTo(hdc, 0, h);
                 SelectObject(hdc, old_pen);
-                _ = DeleteObject(thin as HGDIOBJ);
+                _ = DeleteObject(thin.into());
 
                 // ---- Corner markers: content anchored to an edge ---------
                 // Same idea as centering, but anchored: position measured
@@ -171,17 +176,17 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         brush,
                     );
                 }
-                _ = DeleteObject(brush as HGDIOBJ);
+                _ = DeleteObject(brush.into());
 
                 // ---- Status text: size + reason of the last WM_SIZE ------
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0x20, 0x20, 0x20));
                 let line1 = format!("client: {} × {} px", state.client.0, state.client.1);
                 let wide1 = to_wide(&line1);
-                _ = TextOutW(hdc, 10, h - 64, PCWSTR::from_raw(wide1.as_ptr()), -1);
+                _ = TextOutW(hdc, 10, h - 64, &wide1[..wide1.len() - 1]);
                 let line2 = format!("last WM_SIZE: {}", state.last_reason);
                 let wide2 = to_wide(&line2);
-                _ = TextOutW(hdc, 10, h - 42, PCWSTR::from_raw(wide2.as_ptr()), -1);
+                _ = TextOutW(hdc, 10, h - 42, &wide2[..wide2.len() - 1]);
 
                 // Centered caption via DrawTextW with the full client rect
                 // and DT_CENTER|DT_VCENTER — it reflows all by itself.
@@ -191,13 +196,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     w!("everything on this canvas is placed from the live client rect"),
                     -1,
                     &mut rc,
-                    (DT_CENTER | DT_VCENTER | DT_SINGLELINE) as u32,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 );
 
                 SelectObject(hdc, old_pen);
-                _ = DeleteObject(pen as HGDIOBJ);
+                _ = DeleteObject(pen.into());
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -206,7 +211,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

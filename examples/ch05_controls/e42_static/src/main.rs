@@ -14,39 +14,44 @@
 //!
 //! Run: `cargo run -p e42_static`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemServices::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e42_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e42_class"),
             w!("e42 · Static — labels, frames, sunken boxes"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             340,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         // ---- The child factory ----------------------------------------------
         // One helper so the SS_* style is the only thing that varies. Note
@@ -58,36 +63,36 @@ fn main() {
                     ex_style,
                     w!("STATIC"),
                     text,
-                    (WS_CHILD | WS_VISIBLE | style) as u32,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | style),
                     x,
                     y,
                     w,
                     h,
                     Some(hwnd),
                     None,
-                    Some(instance),
+                    Some(instance.into()),
                     None,
                 )
             };
 
         // ---- Column 1: the three text alignments -----------------------------
         // SS_LEFT is 0 (the default) — spelled out anyway for symmetry.
-        _ = mk_static(SS_LEFT, w!("SS_LEFT — flush left"), 0, 20, 20, 170, 20);
-        _ = mk_static(SS_CENTER, w!("SS_CENTER"), 0, 20, 48, 170, 20);
-        _ = mk_static(SS_RIGHT, w!("SS_RIGHT — flush right"), 0, 20, 76, 170, 20);
+        _ = mk_static(SS_LEFT.0, w!("SS_LEFT — flush left"), 0, 20, 20, 170, 20);
+        _ = mk_static(SS_CENTER.0, w!("SS_CENTER"), 0, 20, 48, 170, 20);
+        _ = mk_static(SS_RIGHT.0, w!("SS_RIGHT — flush right"), 0, 20, 76, 170, 20);
 
         // ---- Column 2: frames and sunken boxes --------------------------------
         // SS_ETCHEDFRAME: the classic two-tone "etched" border — exactly what
         // a group box draws. Give it no text; it is pure line art.
-        _ = mk_static(SS_ETCHEDFRAME, w!(""), 0, 210, 20, 150, 40);
+        _ = mk_static(SS_ETCHEDFRAME.0, w!(""), 0, 210, 20, 150, 40);
         // SS_SUNKEN: a simple sunken edge — the look of a read-only value box.
-        _ = mk_static(SS_SUNKEN, w!(""), 0, 210, 72, 150, 40);
+        _ = mk_static(SS_SUNKEN.0, w!(""), 0, 210, 72, 150, 40);
         // The everyday "sunken box" is often SS_SUNKEN combined with the
         // WS_EX_CLIENTEDGE extended style — heavier, edit-control-like border.
         _ = mk_static(
             SS_SUNKEN,
             w!(""),
-            WS_EX_CLIENTEDGE as usize as u32,
+            WS_EX_CLIENTEDGE,
             380,
             20,
             150,
@@ -95,8 +100,8 @@ fn main() {
         );
 
         // Captions naming each frame — STATICs captioning STATICs.
-        _ = mk_static(SS_LEFT, w!("SS_ETCHEDFRAME"), 0, 210, 66, 150, 18);
-        _ = mk_static(SS_LEFT, w!("SS_SUNKEN"), 0, 210, 118, 150, 18);
+        _ = mk_static(SS_LEFT.0, w!("SS_ETCHEDFRAME"), 0, 210, 66, 150, 18);
+        _ = mk_static(SS_LEFT.0, w!("SS_SUNKEN"), 0, 210, 118, 150, 18);
         _ = mk_static(
             SS_LEFT,
             w!("SS_SUNKEN + EX_CLIENTEDGE"),
@@ -130,9 +135,9 @@ fn main() {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_LBUTTONDOWN => {
                 // Fires wherever you click — over a STATIC too, because the
                 // control is input-transparent and lets the message fall
@@ -143,13 +148,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         "You clicked the PARENT window.\nA STATIC never sees this message — it is disabled for input by design."
                     ),
                     w!("Clicks fall through"),
-                    (MB_OK | MB_ICONINFORMATION) as u32,
+                    MB_OK | MB_ICONINFORMATION,
                 );
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

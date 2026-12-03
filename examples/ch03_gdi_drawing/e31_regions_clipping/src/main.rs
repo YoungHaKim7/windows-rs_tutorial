@@ -22,39 +22,43 @@
 //!
 //! Run: `cargo run -p e31_regions_clipping`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e31_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e31_class"),
             w!("e31 · Regions — CombineRgn set operations as clip shapes"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             720,
             560,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -65,7 +69,8 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -81,7 +86,7 @@ unsafe fn hatch_through(hdc: HDC, cell: &RECT, clip: HRGN, mode_name: &str) {
         _ = SelectClipRgn(hdc, Some(clip));
 
         let pen = CreatePen(PS_SOLID, 1, rgb(0x20, 0x70, 0xC0));
-        let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+        let old_pen = SelectObject(hdc, pen.into());
         let span = (cell.right - cell.left + cell.bottom - cell.top) as usize;
         let step = 8; // px between hatch lines — "dense"
         let mut x = -(cell.bottom - cell.top);
@@ -91,7 +96,7 @@ unsafe fn hatch_through(hdc: HDC, cell: &RECT, clip: HRGN, mode_name: &str) {
             x += step;
         }
         SelectObject(hdc, old_pen);
-        _ = DeleteObject(pen as HGDIOBJ);
+        _ = DeleteObject(pen.into());
 
         // Clear the clip (None = "no region restriction") before drawing
         // the label — otherwise the label itself would get trimmed.
@@ -102,16 +107,14 @@ unsafe fn hatch_through(hdc: HDC, cell: &RECT, clip: HRGN, mode_name: &str) {
         _ = TextOutW(
             hdc,
             cell.left + 8,
-            cell.top + 8,
-            PCWSTR::from_raw(wide.as_ptr()),
-            -1,
+            cell.top + 8,&wide[..wide.len() - 1],
         );
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -130,7 +133,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // Faint outlines of the two source shapes, drawn once per
                 // quadrant so the eye can compare source vs result.
                 let outline = CreatePen(PS_DOT, 1, rgb(0xB0, 0xB0, 0xB0));
-                let old_outline = SelectObject(hdc, outline as HGDIOBJ);
+                let old_outline = SelectObject(hdc, outline.into());
 
                 // The four modes, one per quadrant. In each cell: a rect
                 // covering the left 3/4 and an ellipse covering the right
@@ -175,7 +178,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     );
 
                     // Outline both sources faintly (clipping is off here).
-                    SelectObject(hdc, outline as HGDIOBJ);
+                    SelectObject(hdc, outline.into());
                     _ = MoveToEx(hdc, cell.left, cell.top, None);
                     _ = LineTo(hdc, cell.left + 3 * (cell.right - cell.left) / 4, cell.top);
                     _ = LineTo(
@@ -203,12 +206,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     hatch_through(hdc, &cell, combined, name);
 
                     // Regions are GDI objects — all three must be freed.
-                    _ = DeleteObject(rect as HGDIOBJ);
-                    _ = DeleteObject(ellipse as HGDIOBJ);
-                    _ = DeleteObject(combined as HGDIOBJ);
+                    _ = DeleteObject(rect.into());
+                    _ = DeleteObject(ellipse.into());
+                    _ = DeleteObject(combined.into());
                 }
                 SelectObject(hdc, old_outline);
-                _ = DeleteObject(outline as HGDIOBJ);
+                _ = DeleteObject(outline.into());
 
                 // ---- Bottom band: a rounded-rectangle clip ---------------
                 let band = RECT {
@@ -225,14 +228,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 let round =
                     CreateRoundRectRgn(band.left, band.top, band.right, band.bottom, 36, 36);
                 hatch_through(hdc, &band, round, "CreateRoundRectRgn — rounded clip");
-                _ = DeleteObject(round as HGDIOBJ);
+                _ = DeleteObject(round.into());
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

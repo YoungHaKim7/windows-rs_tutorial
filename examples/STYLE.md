@@ -24,7 +24,7 @@ publish.workspace = true
 
 [dependencies.windows]
 workspace = true
-features = ["winuser"]          # only the features this example needs
+features = ["Win32_UI_WindowsAndMessaging"]  # only the namespace features this example needs
 ```
 
 Run with: `cargo run -p eNN_name` (from the workspace root).
@@ -51,7 +51,7 @@ fn main() {
 
 extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {   // WM_* constants are i32 in this crate version
+        match message {   // WM_* constants are u32 in this crate version
             WM_PAINT => { /* ... */ 0 }
             WM_DESTROY => {
                 PostQuitMessage(0);
@@ -65,23 +65,31 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
 ## Rules
 
-1. **Imports**: always `use windows::{Win32::*, core::*};` — the `Win32` module
-   re-exports the contents of every enabled feature, so one glob covers all
-   narrow features the crate enables. Only qualify deeper
-   (`windows::Win32::winuser::...`) to resolve a rare ambiguity.
+1. **Imports**: one glob per enabled namespace module, e.g.
+   `use windows::{Win32::Foundation::*, Win32::Graphics::Gdi::*,
+   Win32::System::LibraryLoader::*, Win32::UI::WindowsAndMessaging::*, core::*};`
+   — the module list mirrors the example's Cargo.toml feature list. (A single
+   `Win32::*` glob only imports module names in windows 0.101, not their
+   contents.)
 2. **String literals**: `w!("...")` for compile-time UTF-16 (`PCWSTR`),
    `s!("...")` for `PCSTR`. For runtime strings, build a `Vec<u16>` and pass
    `PCWSTR::from_raw(buf.as_ptr())` (keep the Vec alive!) or use `HSTRING`.
 3. **Safety**: `fn main()` with an inner `unsafe { }` block — not `unsafe fn`.
    Never `unsafe impl`. Keep `unsafe` scopes reasonably tight.
-4. **wndproc** is `extern "system"`, matches on `message as i32` (WM constants
-   are `i32` here), returns `LRESULT`, and always falls through to
-   `DefWindowProcW`.
+4. **wndproc** is `unsafe extern "system"` (the `WNDPROC` type requires an
+   unsafe fn), matches on `message` (WM constants are `u32`), returns
+   `LRESULT` — wrap integer returns as `LRESULT(0)` — and always falls
+   through to `DefWindowProcW`.
 5. **Window creation defaults** (so examples stay comparable):
-   class style `CS_HREDRAW | CS_VREDRAW`, cursor `LoadCursorW(None, IDC_ARROW)?`
-   — actually `IDC_ARROW` is already a `PCWSTR`-compatible constant; background
-   `(COLOR_WINDOW + 1) as HBRUSH`; style `WS_OVERLAPPEDWINDOW | WS_VISIBLE`;
-   position/size `(CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT)`.
+   class style `CS_HREDRAW | CS_VREDRAW` (a `WNDCLASS_STYLES` newtype — no
+   cast), cursor `LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed")`
+   (`IDC_ARROW` is already a `PCWSTR`); background
+   `HBRUSH((COLOR_WINDOW.0 + 1) as _)`; style
+   `WS_OVERLAPPEDWINDOW | WS_VISIBLE` (a `WINDOW_STYLE` newtype); ex-style
+   `WINDOW_EX_STYLE(0)`; position/size
+   `(CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT)`.
+   `GetModuleHandleW` and `CreateWindowExW` return `Result` — `.expect(...)`
+   them. `HMODULE` converts to `HINSTANCE` with `.into()`.
 6. **Errors**: for one-shot apps, `debug_assert!` / `.expect(...)` on failures
    is fine and keeps the teaching flow; return `windows::core::Result<()>`
    from main when the example is about error handling. Prefer `.ok()?` when a
@@ -91,60 +99,77 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
    step, not per line.
 8. **No dependencies** other than the `windows` crate (exception: the two
    chapter-10 examples that use `windows-window` / `windows-webview`).
-9. **Feature list**: check `windows-rs/crates/libs/windows/Cargo.toml` for the
-   exact short feature names (`winuser`, `wingdi`, `commctrl`, `commdlg`,
-   `dwmapi`, `shellapi`, `tlhelp32`, `winreg`, ...). When unsure about an API
-   signature, grep
-   `windows-rs/crates/libs/windows/src/Windows/Win32/<module>/mod.rs` — never
-   guess.
+9. **Feature list**: features are namespace paths, not C header names —
+   `Win32_UI_WindowsAndMessaging` (winuser.h), `Win32_Graphics_Gdi` (wingdi.h),
+   `Win32_UI_Controls` (commctrl.h), `Win32_UI_Controls_Dialogs` (commdlg.h),
+   `Win32_Graphics_Dwm` (dwmapi.h), `Win32_UI_Shell` (shellapi/shlobj_core),
+   `Win32_System_Diagnostics_ToolHelp` (tlhelp32.h), `Win32_System_Registry`
+   (winreg.h), ... Enable the module of every API you call; a struct can need
+   more than its "home" module (e.g. `WNDCLASSW` also needs
+   `Win32_Graphics_Gdi` because of its `HBRUSH` field). When unsure, grep the
+   crate source (`~/.cargo/registry/src/*/windows-0.101.0/src/Windows/Win32`)
+   — never guess.
 10. **Verifying API usage**: every example must compile
     (`cargo build -p eNN_name`) before it counts as done.
 
-## Crate-version idioms (learned the hard way in ch01)
+## Crate-version idioms (windows 0.101, verified by CI)
 
 * The import is `use windows::{Win32::*, core::*};` — don't forget the
   closing `}`.
 * `BOOL` (and some other returns) are `#[must_use]`: when you ignore the
   result, write `_ = SomeCall(...);` — the project builds with zero
   warnings.
-* **Constant types**: most `WS_*`, `WM_*`, `MB_*`, `CS_*`, `DT_*`, `VK_*`,
-  `SWP_*`, `FW_*` constants are `i32`, while many parameters are `u32`.
-  Bridge with a cast in parens: `(WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32`.
+* **Constant types**: flag families are newtypes (`WINDOW_STYLE`,
+  `MESSAGEBOX_STYLE`, `WNDCLASS_STYLES`, `DRAW_TEXT_FORMAT`, `VIRTUAL_KEY`,
+  ...). Same-family constants OR with `|` and go straight into the matching
+  parameter — **no `as u32` cast**. Mixed families (e.g. `WS_*` with `ES_*`
+  in one style word) go through the raw `.0` values:
+  `WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | ES_MULTILINE as u32)`.
+  `WM_*`/`CB_*`/`LB_*`/`TBM_*` message ids are plain `u32`.
 * **GDI object handles** (`HFONT`, `HPEN`, `HBRUSH`, `HBITMAP`, `HBRUSH`)
   are distinct pointer types, but `SelectObject`/`DeleteObject` take
   `HGDIOBJ` (`*mut c_void`): cast with `font as HGDIOBJ`.
-* Handles are **raw pointer aliases** (`HWND = *mut HWND__`): test with
-  `.is_null()`, not `== 0`; null handles are `None` in `Option`-taking
-  parameters.
-* Stock ids: `LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast()))` (the constant
-  is a `PCSTR` ordinal; same dance for `IDI_APPLICATION` + `LoadIconW`).
-* Background brush: `((COLOR_WINDOW + 1) as isize) as HBRUSH`.
-* Class styles: `style: (CS_HREDRAW | CS_VREDRAW) as u32`.
-* `MessageBoxW` flags: `(MB_OK | MB_ICONINFORMATION) as u32`.
-* `GetModuleHandleW(PCWSTR::null())` returns the HINSTANCE directly
-  (no `Result` in this version).
+* Handles are newtypes over raw pointers (`HWND(*mut c_void)`): test with
+  `.is_invalid()` (HWND/HMENU/HDC/...), not `.is_null()`; null handles are
+  `None` in `Option`-taking parameters. `WPARAM`/`LPARAM` are newtypes too:
+  unpack with `.0` before arithmetic or bit tests.
+* Stock ids: `IDC_ARROW` and `IDI_APPLICATION` are already `PCWSTR`
+  ordinals — pass them directly: `LoadCursorW(None, IDC_ARROW)`.
+* Background brush: `HBRUSH((COLOR_WINDOW.0 + 1) as _)` (`COLOR_WINDOW`
+  is a `SYS_COLOR_INDEX` newtype).
+* Class styles: `style: CS_HREDRAW | CS_VREDRAW`.
+* `MessageBoxW` flags: `MB_OK | MB_ICONINFORMATION` (a
+  `MESSAGEBOX_STYLE`). Its `IDOK`/`IDYES`/... results are a
+  `MESSAGEBOX_RESULT` newtype — use `.0` when comparing with plain ints.
+* `GetModuleHandleW(PCWSTR::null())` returns `Result<HMODULE>` —
+  `.expect(...)` it and `.into()` where an `HINSTANCE` is wanted.
 * `GetMessageW(...).0 > 0` — BOOL newtype, dereference with `.0`.
 * No `RGB()` macro exists: define
-  `fn rgb(r: u8, g: u8, b: u8) -> COLORREF { (r as u32) | ((g as u32) << 8) | ((b as u32) << 16) }`.
+  `fn rgb(r: u8, g: u8, b: u8) -> COLORREF { COLORREF((r as u32) | ((g as u32) << 8) | ((b as u32) << 16)) }`
+  (`COLORREF` is a newtype).
 * Runtime strings: `HSTRING::from(format!(...))` works wherever a
-  `Param<PCWSTR>` is accepted; for raw `PCWSTR` parameters
-  (`DrawTextW`, `TextOutW`) use a `Vec<u16>` kept alive in a local:
-  `let wide = to_wide(s); TextOutW(hdc, x, y, PCWSTR::from_raw(wide.as_ptr()), -1);`
-* Patterns in `match` can't contain `as` casts — but constants themselves
-  ARE legal patterns: `match vk { VK_RETURN => ..., VK_ESCAPE => ... }`
-  works when `vk` is an `i32`. For a mismatched scrutinee type use an arm
-  guard: `_ if wparam as i32 == VK_ESCAPE`.
-* **A constant "doesn't exist"?** Each constant lives in the module of the
-  C header that defines it first, which is not always where you expect:
-  `MOD_ALT` / `MOD_CONTROL` / `MOD_SHIFT` are in `imm` (feature `"imm"`),
-  while `MOD_NOREPEAT` is in `winuser`. Grep the vendored bindings
-  (`grep -rn "pub const NAME" windows-rs/crates/libs/windows/src/Windows/Win32`)
+  `Param<PCWSTR>` is accepted; `TextOutW`/`DrawTextW`/`GetWindowTextW` take
+  **slices** in 0.101, so pass the buffer directly (minus the NUL
+  terminator): `TextOutW(hdc, x, y, &wide[..wide.len() - 1]);` — and
+  `DrawTextW` needs `&mut`, so declare the buffer `let mut wide` and hoist
+  the length first.
+* Patterns in `match` can't contain field access — but newtype constants
+  ARE legal patterns when the scrutinee has that type:
+  `match VIRTUAL_KEY(wparam.0 as u16) { VK_RETURN => ..., VK_ESCAPE => ... }`.
+  For a mismatched scrutinee use an arm guard:
+  `_ if wparam.0 as u16 == VK_ESCAPE.0`.
+* **A constant "doesn't exist"?** Each constant lives in the namespace
+  module of the C header that defines it first, which is not always where
+  you expect — and a few (like `TBM_GETPOS`, = `WM_USER`, or
+  `HINST_COMMCTRL`, = -1) are simply missing from windows-rs 0.101: define
+  them locally with a comment. Grep the crate source
+  (`grep -rn "pub const NAME" ~/.cargo/registry/src/*/windows-0.101.0/src/Windows/Win32`)
   and enable that module's feature, with a comment in Cargo.toml saying why.
-* A few constants are `u32` rather than `i32` (e.g. `WS_POPUP`), so
-  mixed expressions need the cast on the other operand:
-  `WS_POPUP | WS_VISIBLE as u32`.
+* `SendMessageW` takes `Option<WPARAM>`/`Option<LPARAM>`: pass `None` for
+  zero, `Some(WPARAM(n))` otherwise, and read the `LRESULT` result through
+  `.0`. `PostMessageW` takes bare `WPARAM(n)`/`LPARAM(n)`.
 * There is no `GET_X_LPARAM`: define
-  `fn mouse_pos(lparam: LPARAM) -> (i32, i32) { ((lparam & 0xffff) as i16 as i32, ((lparam >> 16) & 0xffff) as i16 as i32) }`
+  `fn mouse_pos(lparam: LPARAM) -> (i32, i32) { ((lparam.0 & 0xffff) as i16 as i32, ((lparam.0 >> 16) & 0xffff) as i16 as i32) }`
   (through `i16`, the coordinates are signed).
 
 ## The window-state pattern (introduced in e13, deepened in e65)

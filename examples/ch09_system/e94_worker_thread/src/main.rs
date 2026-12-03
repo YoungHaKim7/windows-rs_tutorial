@@ -36,7 +36,15 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDC_GENERATE: i32 = 1001;
 const IDC_CANCEL: i32 = 1002;
@@ -44,8 +52,8 @@ const IDC_CANCEL: i32 = 1002;
 /// Private messages for worker → UI-thread mail. WM_APP (0x8000) is the
 /// documented base for app-private messages; anything below it belongs to
 /// the system. Keep the `wparam` meaning documented right here.
-const WM_APP_PROGRESS: i32 = WM_APP + 1; // wparam = percent 0..100
-const WM_APP_DONE: i32 = WM_APP + 2; // wparam = 1 if cancelled, 0 if finished
+const WM_APP_PROGRESS: u32 = WM_APP + 1; // wparam = percent 0..100
+const WM_APP_DONE: u32 = WM_APP + 2; // wparam = 1 if cancelled, 0 if finished
 
 /// How many chunks of "work" the simulated job has. Each chunk sleeps and
 /// then reports (step * 100 / CHUNKS) percent — the sleep stands in for any
@@ -68,39 +76,37 @@ fn main() {
         // registered by comctl32 before CreateWindowExW can find it.
         let icc = INITCOMMONCONTROLSEX {
             dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
-            dwICC: ICC_PROGRESS_CLASS as u32,
+            dwICC: ICC_PROGRESS_CLASS,
         };
         _ = InitCommonControlsEx(&icc);
 
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e94_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e94_class"),
             w!("e94 · Worker Thread — idle"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             520,
             200,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::new(State {
             cancel: Arc::new(AtomicBool::new(false)),
@@ -109,56 +115,53 @@ fn main() {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
         let generate = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Generate..."),
-            (WS_CHILD | WS_VISIBLE | WS_TABSTOP) as u32,
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP,
             20,
             20,
             120,
             32,
             Some(hwnd),
-            Some(IDC_GENERATE as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_GENERATE as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!generate.is_null());
+        ).expect("CreateWindowExW failed");
 
         // Cancel starts DISABLED — there is nothing to cancel yet.
         // EnableWindow is the whole button state machine.
         let cancel = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Cancel"),
-            (WS_CHILD | WS_VISIBLE) as u32,
+            WS_CHILD | WS_VISIBLE,
             150,
             20,
             120,
             32,
             Some(hwnd),
-            Some(IDC_CANCEL as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_CANCEL as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!cancel.is_null());
+        ).expect("CreateWindowExW failed");
         _ = EnableWindow(cancel, false);
 
         let progress = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("msctls_progress32"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE) as u32,
+            WS_CHILD | WS_VISIBLE,
             20,
             80,
             460,
             24,
             Some(hwnd),
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!progress.is_null());
-        SendMessageW(progress, PBM_SETRANGE32 as u32, 0, 100);
+        ).expect("CreateWindowExW failed");
+        SendMessageW(progress, PBM_SETRANGE32,None,Some(LPARAM(100)));
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_generate = generate;
@@ -188,7 +191,7 @@ fn start_work(hwnd: HWND, cancel: Arc<AtomicBool>) {
     // closure must be Send) cannot capture it directly. An isize is a
     // plain integer — Send — and round-trips the pointer value exactly.
     // This is the standard windows-rs idiom for handing windows to threads.
-    let target = hwnd as isize;
+    let target = hwnd.0 as isize;
 
     std::thread::spawn(move || {
         unsafe {
@@ -212,35 +215,35 @@ fn start_work(hwnd: HWND, cancel: Arc<AtomicBool>) {
                 // the message simply waits in its queue. Never SendMessageW
                 // from a worker — that BLOCKS until the UI thread answers.
                 let percent = step * 100 / CHUNKS;
-                _ = PostMessageW(Some(hwnd), WM_APP_PROGRESS as u32, percent as usize, 0);
+                _ = PostMessageW(Some(hwnd), WM_APP_PROGRESS as u32,WPARAM(percent as usize),LPARAM(0));
             }
 
             // Mailbox drop #2: finished (or cancelled — wparam says which).
-            _ = PostMessageW(Some(hwnd), WM_APP_DONE as u32, cancelled as usize, 0);
+            _ = PostMessageW(Some(hwnd), WM_APP_DONE as u32,WPARAM(cancelled as usize),LPARAM(0));
         }
     });
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
                 // As since e15: LOWORD(wparam) = control id, HIWORD = code.
-                let id = (wparam & 0xffff) as u16 as i32;
+                let id = (wparam.0 & 0xffff) as u16 as i32;
                 match id {
                     IDC_GENERATE => {
                         // Fresh run: new flag, buttons flip, bar resets, go.
                         state.cancel = Arc::new(AtomicBool::new(false));
                         _ = EnableWindow(state.hwnd_generate, false);
                         _ = EnableWindow(state.hwnd_cancel, true);
-                        SendMessageW(state.hwnd_progress, PBM_SETPOS as u32, 0, 0);
+                        SendMessageW(state.hwnd_progress, PBM_SETPOS,None,None);
                         _ = SetWindowTextW(hwnd, w!("e94 · Worker Thread — working..."));
                         start_work(hwnd, Arc::clone(&state.cancel));
-                        0
+                        LRESULT(0)
                     }
                     IDC_CANCEL => {
                         // Just flip the flag. The worker notices at the next
@@ -248,7 +251,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         // waits on the thread.
                         state.cancel.store(true, Ordering::Relaxed);
                         _ = SetWindowTextW(hwnd, w!("e94 · Worker Thread — cancelling..."));
-                        0
+                        LRESULT(0)
                     }
                     _ => DefWindowProcW(hwnd, message, wparam, lparam),
                 }
@@ -257,16 +260,16 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             // ---- Mail pickup: these arrive on the UI thread, where it is
             // ---- legal to touch windows again. That's the whole trick.
             WM_APP_PROGRESS => {
-                let percent = wparam as i32;
-                SendMessageW(state.hwnd_progress, PBM_SETPOS as u32, percent as usize, 0);
+                let percent = wparam.0 as i32;
+                SendMessageW(state.hwnd_progress, PBM_SETPOS,Some(WPARAM(percent as usize)),None);
                 _ = SetWindowTextW(
                     hwnd,
                     &HSTRING::from(format!("e94 · Worker Thread — {percent}%")),
                 );
-                0
+                LRESULT(0)
             }
             WM_APP_DONE => {
-                let cancelled = wparam != 0;
+                let cancelled = wparam.0 != 0;
                 _ = EnableWindow(state.hwnd_generate, true);
                 _ = EnableWindow(state.hwnd_cancel, false);
                 _ = SetWindowTextW(
@@ -277,7 +280,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         "e94 · Worker Thread — done (window stayed responsive)"
                     }),
                 );
-                0
+                LRESULT(0)
             }
 
             WM_DESTROY => {
@@ -293,7 +296,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

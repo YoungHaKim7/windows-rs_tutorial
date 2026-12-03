@@ -17,39 +17,43 @@
 //!
 //! Run: `cargo run -p e24_shapes`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e24_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e24_class"),
             w!("e24 · Shape Gallery"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             860,
             480,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -60,16 +64,17 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -79,9 +84,9 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
                 // One pen + one brush, selected once for the whole gallery.
                 let pen = CreatePen(PS_SOLID, 2, rgb(0x20, 0x50, 0xA0));
-                let old_pen = SelectObject(hdc, pen as HGDIOBJ);
+                let old_pen = SelectObject(hdc, pen.into());
                 let brush = CreateSolidBrush(rgb(0xF0, 0xE0, 0xB0));
-                let old_brush = SelectObject(hdc, brush as HGDIOBJ);
+                let old_brush = SelectObject(hdc, brush.into());
 
                 // Cell layout: 4 columns × 2 rows of demos.
                 let (cw, ch) = (200, 190);
@@ -90,7 +95,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     let y0 = 16 + row * ch;
                     let label = |text: &str, y_off: i32| {
                         let wide = to_wide(text);
-                        _ = TextOutW(hdc, x0, y0 + y_off, PCWSTR::from_raw(wide.as_ptr()), -1);
+                        _ = TextOutW(hdc, x0, y0 + y_off, &wide[..wide.len() - 1]);
                     };
 
                     match (col, row) {
@@ -142,15 +147,15 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             // faint rays (NULL_BRUSH so they don't fill anything)
                             SelectObject(hdc, GetStockObject(NULL_BRUSH));
                             let helper = CreatePen(PS_DOT, 1, rgb(0xA0, 0xA0, 0xA0));
-                            let old = SelectObject(hdc, helper as HGDIOBJ);
+                            let old = SelectObject(hdc, helper.into());
                             _ = MoveToEx(hdc, cx, cy, None);
                             _ = LineTo(hdc, p3.0, p3.1);
                             _ = MoveToEx(hdc, cx, cy, None);
                             _ = LineTo(hdc, p4.0, p4.1);
                             _ = Ellipse(hdc, left, top, right, bottom); // the invisible guide
                             SelectObject(hdc, old);
-                            _ = DeleteObject(helper as HGDIOBJ);
-                            SelectObject(hdc, brush as HGDIOBJ);
+                            _ = DeleteObject(helper.into());
+                            SelectObject(hdc, brush.into());
 
                             match col {
                                 // Arc: just the curve — always drawn with the
@@ -183,13 +188,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             SelectObject(hdc, GetStockObject(NULL_BRUSH));
                             _ = Rectangle(hdc, x0, y0 + 34, x0 + 44, y0 + 118);
                             SelectObject(hdc, GetStockObject(NULL_PEN));
-                            SelectObject(hdc, brush as HGDIOBJ);
+                            SelectObject(hdc, brush.into());
                             _ = Rectangle(hdc, x0 + 54, y0 + 34, x0 + 98, y0 + 118);
-                            SelectObject(hdc, pen as HGDIOBJ);
+                            SelectObject(hdc, pen.into());
                             _ = Rectangle(hdc, x0 + 108, y0 + 34, x0 + 152, y0 + 118);
                             label("outline only · fill only · both", 8);
                             let wide = to_wide("(NULL_BRUSH · NULL_PEN · both ours)");
-                            _ = TextOutW(hdc, x0, y0 + 150, PCWSTR::from_raw(wide.as_ptr()), -1);
+                            _ = TextOutW(hdc, x0, y0 + 150, &wide[..wide.len() - 1]);
                         }
                     }
                 }
@@ -197,15 +202,15 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // Restore and free — same etiquette as always.
                 SelectObject(hdc, old_pen);
                 SelectObject(hdc, old_brush);
-                _ = DeleteObject(pen as HGDIOBJ);
-                _ = DeleteObject(brush as HGDIOBJ);
+                _ = DeleteObject(pen.into());
+                _ = DeleteObject(brush.into());
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

@@ -28,7 +28,13 @@
 //!
 //! Run: `cargo run -p e38_system_menu`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 // Custom system-menu id. Ids >= 0xF000 are reserved for the system's own
 // SC_* values (SC_CLOSE = 0xF060, ...); stay below.
@@ -36,35 +42,33 @@ const IDM_ABOUT_SYS: usize = 2001;
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e38_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e38_class"),
             w!("e38 · System Menu — look under the window icon"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             320,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         // FALSE = "give me the menu so I can change it". The first call
         // duplicates the default menu for this window; after this the
@@ -73,12 +77,12 @@ fn main() {
         // undo everything below: GetSystemMenu(hwnd, TRUE) and the
         // built-ins are back, our additions gone.)
         let sys = GetSystemMenu(hwnd, false);
-        debug_assert!(!sys.is_null());
+        debug_assert!(!sys.is_invalid());
 
-        _ = AppendMenuW(sys, MF_SEPARATOR as u32, 0, w!(""));
+        _ = AppendMenuW(sys, MF_SEPARATOR, 0, w!(""));
         _ = AppendMenuW(
             sys,
-            MF_STRING as u32,
+            MF_STRING,
             IDM_ABOUT_SYS,
             w!("About the system &menu..."),
         );
@@ -92,12 +96,13 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_SYSCOMMAND => {
                 // Mask BEFORE comparing: the low 4 bits are the system's
                 // private flags (for SC_MOVE they distinguish "dragged
@@ -105,7 +110,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // Our id 2001 loses its low nibble under the mask — hence
                 // we compare against 2001 & 0xFFF0 = 2000, and the comment
                 // above about choosing ids in multiples of 16.
-                let cmd = wparam & 0xfff0;
+                let cmd = wparam.0 & 0xfff0;
 
                 if cmd == IDM_ABOUT_SYS & 0xfff0 {
                     _ = MessageBoxW(
@@ -114,9 +119,9 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             "You picked the custom item in the system menu.\n\nIt arrived as WM_SYSCOMMAND with wparam masked by 0xFFF0."
                         ),
                         w!("System menu item"),
-                        (MB_OK | MB_ICONINFORMATION) as u32,
+                        MB_OK | MB_ICONINFORMATION,
                     );
-                    0 // handled — do NOT fall through for our own item
+                    LRESULT(0) // handled — do NOT fall through for our own item
                 } else {
                     // Everything else (Close, Move, Size, Minimize...) must
                     // reach DefWindowProcW — that's where the built-in
@@ -139,14 +144,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     ),
                     -1,
                     &mut hint,
-                    (DT_CENTER | DT_VCENTER | DT_WORDBREAK) as u32,
+                    DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                 );
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

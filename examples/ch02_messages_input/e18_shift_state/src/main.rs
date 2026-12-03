@@ -16,39 +16,44 @@
 //!
 //! Run: `cargo run -p e18_shift_state`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e18_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e18_class"),
             w!("e18 · Shift State — hold modifiers, click"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             600,
             340,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -60,26 +65,26 @@ fn main() {
 
 /// Down = the high (sign) bit of the returned SHORT, so "negative" is the
 /// idiomatic test.
-unsafe fn is_down(vk: i32) -> bool {
-    unsafe { GetKeyState(vk) < 0 }
+unsafe fn is_down(vk: VIRTUAL_KEY) -> bool {
+    unsafe { GetKeyState(vk.0 as i32) < 0 }
 }
 
 /// Toggled = the low bit. Only meaningful for the lock keys.
-unsafe fn is_toggled(vk: i32) -> bool {
-    unsafe { GetKeyState(vk) & 1 != 0 }
+unsafe fn is_toggled(vk: VIRTUAL_KEY) -> bool {
+    unsafe { GetKeyState(vk.0 as i32) & 1 != 0 }
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             // Any key going down or up may have changed a modifier: repaint.
             WM_KEYDOWN | WM_KEYUP => {
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
             // Alt arrives through the SYS variants. Repaint, then let the
             // default procedure have it so Alt+F4 & co. keep working.
@@ -102,7 +107,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 };
                 let title = HSTRING::from(format!("e18 · last: {kind}"));
                 _ = SetWindowTextW(hwnd, &title);
-                0
+                LRESULT(0)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -123,7 +128,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // bypassing the queue. Same bit layout for "down".
                     format!(
                         "GetAsyncKeyState(VK_SHIFT) says: {}",
-                        if GetAsyncKeyState(VK_SHIFT) < 0 {
+                        if GetAsyncKeyState(VK_SHIFT.0 as i32) < 0 {
                             "down"
                         } else {
                             "up"
@@ -135,18 +140,16 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     _ = TextOutW(
                         hdc,
                         24,
-                        20 + i as i32 * 24,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        20 + i as i32 * 24,&wide[..wide.len() - 1],
                     );
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

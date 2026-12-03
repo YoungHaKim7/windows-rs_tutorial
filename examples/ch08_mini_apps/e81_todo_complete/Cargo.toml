@@ -10,4 +10,11 @@ description.workspace = true
 workspace = true
 # "commctrl" provides the status bar class (msctls_statusbar32 /
 # STATUSCLASSNAMEW) and the SB_* messages.
-features = ["winuser", "libloaderapi", "commctrl"]
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Controls",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+]

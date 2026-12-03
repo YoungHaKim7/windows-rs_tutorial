@@ -21,7 +21,15 @@
 //!
 //! Run: `cargo run -p e64_file_io_text`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::SystemServices::*,
+    Win32::UI::Controls::Dialogs::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 const IDC_OPEN: i32 = 1001; // "Open..." button
 const IDC_SAVE: i32 = 1002; // "Save as..." button
@@ -41,70 +49,66 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e64_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e64_class"),
             w!("e64 · File I/O — notepad, chapter one"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             620,
             440,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
         // ---- Button row ------------------------------------------------------
         let open = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Open..."),
-            (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
             8,
             6,
             90,
             28,
             Some(hwnd),
-            Some(IDC_OPEN as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_OPEN as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!open.is_null());
+        ).expect("CreateWindowExW failed");
         let save = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Save as..."),
-            (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
             104,
             6,
             100,
             28,
             Some(hwnd),
-            Some(IDC_SAVE as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_SAVE as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!save.is_null());
+        ).expect("CreateWindowExW failed");
 
         // ---- The document: multiline EDIT -------------------------------------
         // ES_MULTILINE is what makes an EDIT wrap into lines;
@@ -113,37 +117,35 @@ fn main() {
         // no-wrap configuration (notepad's word-wrap toggle is exactly
         // these two style bits, flipped at runtime like e43's password).
         let edit = CreateWindowExW(
-            WS_EX_CLIENTEDGE as usize as u32,
+            WS_EX_CLIENTEDGE,
             w!("EDIT"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | ES_MULTILINE as u32 | ES_AUTOVSCROLL as u32 | WS_VSCROLL.0),
             0,
             TOP,
             600,
             360, // placeholder size; WM_SIZE fixes it for real
             Some(hwnd),
-            Some(IDC_EDIT as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_EDIT as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!edit.is_null());
+        ).expect("CreateWindowExW failed");
 
         // ---- The status line: just a STATIC ----------------------------------
         let status = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("STATIC"),
             w!("untitled — open or type, then save"),
-            (WS_CHILD | WS_VISIBLE | SS_LEFT) as u32,
+            WS_CHILD | WS_VISIBLE | SS_LEFT,
             0,
             0,
             200,
             BOTTOM,
             Some(hwnd),
-            Some(IDC_STATUS as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_STATUS as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!status.is_null());
+        ).expect("CreateWindowExW failed");
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_edit = edit;
@@ -169,7 +171,7 @@ unsafe fn window_text(hwnd: HWND) -> String {
     unsafe {
         let len = GetWindowTextLengthW(hwnd);
         let mut buf = vec![0u16; len as usize + 1];
-        let copied = GetWindowTextW(hwnd, PWSTR(buf.as_mut_ptr()), buf.len() as i32);
+        let copied = GetWindowTextW(hwnd,&mut buf);
         String::from_utf16_lossy(&buf[..copied.max(0) as usize])
     }
 }
@@ -208,9 +210,9 @@ unsafe fn file_dialog(owner: HWND, save: bool) -> Option<String> {
             nMaxFile: file_buf.len() as u32,
             nFilterIndex: 1,
             Flags: if save {
-                (OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST) as u32
+                OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST
             } else {
-                (OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST) as u32
+                OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST
             },
             lpstrDefExt: w!("txt"),
             ..Default::default()
@@ -228,25 +230,25 @@ unsafe fn file_dialog(owner: HWND, save: bool) -> Option<String> {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
 
                 // ---- Dirty-tracking hook (comments only; e77 does it) -----
                 // The EDIT sends EN_CHANGE (768) after EVERY user edit.
                 // A real editor would do:
-                //     if control_id == IDC_EDIT as u32 && notification == EN_CHANGE as u32
+                //     if control_id == IDC_EDIT as u32 && notification == EN_CHANGE
                 //         { state.dirty = true; retitle with '*'; }
                 // We skip it here so closing never blocks on "save?".
 
-                if notification == BN_CLICKED as u32
+                if notification == BN_CLICKED
                     && control_id == IDC_OPEN as u32
                     && let Some(path) = file_dialog(hwnd, false)
                 {
@@ -265,12 +267,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 Some(hwnd),
                                 &HSTRING::from(format!("open failed — {err}")),
                                 w!("Open"),
-                                (MB_OK | MB_ICONWARNING) as u32,
+                                MB_OK | MB_ICONWARNING,
                             );
                         }
                     }
                 }
-                if notification == BN_CLICKED as u32
+                if notification == BN_CLICKED
                     && control_id == IDC_SAVE as u32
                     && let Some(path) = file_dialog(hwnd, true)
                 {
@@ -287,7 +289,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                                 Some(hwnd),
                                 &HSTRING::from(format!("save failed — {err}")),
                                 w!("Save"),
-                                (MB_OK | MB_ICONWARNING) as u32,
+                                MB_OK | MB_ICONWARNING,
                             );
                         }
                     }
@@ -310,18 +312,18 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         live
                     )),
                 );
-                0
+                LRESULT(0)
             }
             WM_SIZE => {
                 // Layout on resize: buttons are fixed at the top; the
                 // EDIT eats everything in the middle; the STATIC pins to
                 // the bottom. MoveWindow(x, y, w, h, repaint) — the
                 // children's coordinates are parent-client pixels.
-                let w = (lparam & 0xffff) as u16 as i32;
-                let h = ((lparam >> 16) & 0xffff) as u16 as i32;
+                let w = (lparam.0 & 0xffff) as u16 as i32;
+                let h = ((lparam.0 >> 16) & 0xffff) as u16 as i32;
                 _ = MoveWindow(state.hwnd_edit, 0, TOP, w, (h - TOP - BOTTOM).max(0), true);
                 _ = MoveWindow(state.hwnd_status, 0, h - BOTTOM, w, BOTTOM, true);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -330,7 +332,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

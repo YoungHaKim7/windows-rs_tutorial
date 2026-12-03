@@ -33,7 +33,17 @@
 //!
 //! Run: `cargo run -p e99_todo_final`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Dwm::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::Shell::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 // ---- ids -------------------------------------------------------------------
 // Controls 1001+, menu items 2001+, tray-menu items 3001+ — the numbering
@@ -55,7 +65,7 @@ const IDM_TRAY_EXIT: u32 = 3002;
 const TRAY_ID: u32 = 1;
 /// Tray callback message: the shell posts it to our hwnd with the mouse
 /// message in lparam (classic, non-VERSION_4 notify icons).
-const WM_APP_TRAY: i32 = WM_APP + 1;
+const WM_APP_TRAY: u32 = WM_APP + 1;
 
 #[derive(Default)]
 struct State {
@@ -72,89 +82,87 @@ fn main() {
         // Status bar = common control: register the family first (e50/e51).
         let icc = INITCOMMONCONTROLSEX {
             dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
-            dwICC: ICC_BAR_CLASSES as u32,
+            dwICC: ICC_BAR_CLASSES,
         };
         _ = InitCommonControlsEx(&icc);
 
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e99_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         // ---- Menu bar (e33's recipe: bar + popup drop-downs + SetMenu) ---
-        let bar = CreateMenu();
+        let bar = CreateMenu().expect("CreateMenu failed");
 
-        let file_menu = CreatePopupMenu();
-        _ = AppendMenuW(file_menu, MF_STRING as u32, IDM_EXIT as usize, w!("E&xit"));
+        let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
+        _ = AppendMenuW(file_menu, MF_STRING, IDM_EXIT as usize, w!("E&xit"));
 
-        let todo_menu = CreatePopupMenu();
+        let todo_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         _ = AppendMenuW(
             todo_menu,
-            MF_STRING as u32,
+            MF_STRING,
             IDM_FOCUS_ENTRY as usize,
             w!("Focus &entry\tCtrl+N"),
         );
         _ = AppendMenuW(
             todo_menu,
-            MF_STRING as u32,
+            MF_STRING,
             IDM_DELETE as usize,
             w!("&Delete selected\tDel"),
         );
-        _ = AppendMenuW(todo_menu, MF_SEPARATOR as u32, 0, w!(""));
+        _ = AppendMenuW(todo_menu, MF_SEPARATOR, 0, w!(""));
         _ = AppendMenuW(
             todo_menu,
-            MF_STRING as u32,
+            MF_STRING,
             IDM_SAVE as usize,
             w!("&Save\tCtrl+S"),
         );
 
-        let view_menu = CreatePopupMenu();
+        let view_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         // Checkable item: state lives in the menu itself (e35); MF_CHECKED
         // is toggled in WM_COMMAND when the user picks it.
         _ = AppendMenuW(
             view_menu,
-            MF_STRING as u32,
+            MF_STRING,
             IDM_DARK as usize,
             w!("&Dark titlebar"),
         );
 
-        let help_menu = CreatePopupMenu();
+        let help_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         _ = AppendMenuW(
             help_menu,
-            MF_STRING as u32,
+            MF_STRING,
             IDM_ABOUT as usize,
             w!("&About..."),
         );
 
-        _ = AppendMenuW(bar, MF_POPUP as u32, file_menu as usize, w!("&File"));
-        _ = AppendMenuW(bar, MF_POPUP as u32, todo_menu as usize, w!("&Todo"));
-        _ = AppendMenuW(bar, MF_POPUP as u32, view_menu as usize, w!("&View"));
-        _ = AppendMenuW(bar, MF_POPUP as u32, help_menu as usize, w!("&Help"));
+        _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
+        _ = AppendMenuW(bar, MF_POPUP,todo_menu.0 as usize, w!("&Todo"));
+        _ = AppendMenuW(bar, MF_POPUP,view_menu.0 as usize, w!("&View"));
+        _ = AppendMenuW(bar, MF_POPUP,help_menu.0 as usize, w!("&Help"));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e99_class"),
             w!("e99 \u{b7} Todo, Final \u{2014} the tutorial in one window"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             420,
             None,
             Some(bar),
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::new(State {
             todos: load_todos(),
@@ -166,70 +174,66 @@ fn main() {
         // Single-line EDIT. WS_TABSTOP matters: IsDialogMessageW (below in
         // the loop) gives the window dialog-style Tab navigation for free.
         let entry = CreateWindowExW(
-            WS_EX_CLIENTEDGE as u32,
+            WS_EX_CLIENTEDGE,
             w!("EDIT"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | ES_AUTOHSCROLL as u32),
             10,
             10,
             380,
             28,
             Some(hwnd),
-            Some(IDC_ENTRY as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_ENTRY as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!entry.is_null());
+        ).expect("CreateWindowExW failed");
 
         // BS_DEFPUSHBUTTON: with IsDialogMessageW in the loop, pressing
         // Enter anywhere in the window clicks THIS button.
         let add = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("&Add"),
-            (WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_DEFPUSHBUTTON as u32),
             400,
             10,
             130,
             28,
             Some(hwnd),
-            Some(IDC_ADD as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_ADD as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!add.is_null());
+        ).expect("CreateWindowExW failed");
 
         let list = CreateWindowExW(
-            WS_EX_CLIENTEDGE as u32,
+            WS_EX_CLIENTEDGE,
             w!("LISTBOX"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | LBS_NOTIFY as u32 | LBS_NOINTEGRALHEIGHT as u32 | WS_VSCROLL.0),
             10,
             48,
             520,
             300,
             Some(hwnd),
-            Some(IDC_LIST as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_LIST as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!list.is_null());
+        ).expect("CreateWindowExW failed");
 
         let status = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("msctls_statusbar32"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE) as u32,
+            WS_CHILD | WS_VISIBLE,
             0,
             0,
             0,
             0, // the control sizes itself
             Some(hwnd),
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!status.is_null());
+        ).expect("CreateWindowExW failed");
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_entry = entry;
@@ -244,23 +248,23 @@ fn main() {
         // ---- Accelerators (e37) ------------------------------------------
         let mut accels = [
             ACCEL {
-                fVirt: (FVIRTKEY | FCONTROL) as u8,
+                fVirt: FVIRTKEY | FCONTROL,
                 key: 'N' as u16,
                 cmd: IDM_FOCUS_ENTRY as u16,
             },
             ACCEL {
-                fVirt: FVIRTKEY as u8,
-                key: VK_DELETE as u16,
+                fVirt: FVIRTKEY,
+                key: VK_DELETE.0 as u16,
                 cmd: IDM_DELETE as u16,
             },
             ACCEL {
-                fVirt: (FVIRTKEY | FCONTROL) as u8,
+                fVirt: FVIRTKEY | FCONTROL,
                 key: 'S' as u16,
                 cmd: IDM_SAVE as u16,
             },
         ];
-        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32);
-        debug_assert!(!haccel.is_null());
+        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32).expect("CreateAcceleratorTableW failed");
+        debug_assert!(!haccel.is_invalid());
 
         // ---- Tray icon ----------------------------------------------------
         tray_add(hwnd);
@@ -330,15 +334,13 @@ fn save_todos(todos: &[(String, bool)]) {
 /// default listbox font renders it identically everywhere.
 unsafe fn refresh_list(state: &mut State) {
     unsafe {
-        SendMessageW(state.hwnd_list, LB_RESETCONTENT as u32, 0, 0);
+        SendMessageW(state.hwnd_list, LB_RESETCONTENT,None,None);
         for (text, done) in &state.todos {
             let row = format!("{} {}", if *done { "[x]" } else { "[ ]" }, text);
             let wide: Vec<u16> = row.encode_utf16().chain(std::iter::once(0)).collect();
             SendMessageW(
                 state.hwnd_list,
-                LB_ADDSTRING as u32,
-                0,
-                wide.as_ptr() as isize,
+                LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)),
             );
         }
     }
@@ -354,9 +356,7 @@ unsafe fn refresh_status(state: &mut State) {
         let widths = [rect.right - 240i32, -1];
         SendMessageW(
             state.hwnd_status,
-            SB_SETPARTS as u32,
-            2,
-            widths.as_ptr() as isize,
+            SB_SETPARTS,Some(WPARAM(2)),Some(LPARAM(widths.as_ptr() as isize)),
         );
 
         let done = state.todos.iter().filter(|(_, d)| *d).count();
@@ -370,18 +370,14 @@ unsafe fn refresh_status(state: &mut State) {
         let wide: Vec<u16> = part0.encode_utf16().chain(std::iter::once(0)).collect();
         SendMessageW(
             state.hwnd_status,
-            SB_SETTEXTW as u32,
-            0,
-            wide.as_ptr() as isize,
+            SB_SETTEXTW,None,Some(LPARAM(wide.as_ptr() as isize)),
         );
 
         let part1 = "saved to todo.txt next to the exe (Ctrl+S)";
         let wide: Vec<u16> = part1.encode_utf16().chain(std::iter::once(0)).collect();
         SendMessageW(
             state.hwnd_status,
-            (SB_SETTEXTW | 1) as u32,
-            0,
-            wide.as_ptr() as isize,
+            (SB_SETTEXTW | 1) as u32,None,Some(LPARAM(wide.as_ptr() as isize)),
         );
     }
 }
@@ -412,7 +408,7 @@ unsafe fn layout(hwnd: HWND) {
             rect.bottom - sb_h - 58,
             true,
         );
-        SendMessageW(state.hwnd_status, WM_SIZE as u32, 0, 0);
+        SendMessageW(state.hwnd_status, WM_SIZE,None,None);
         refresh_status(state);
     }
 }
@@ -427,8 +423,8 @@ unsafe fn apply_dark_titlebar(hwnd: HWND, dark: bool) {
         let value: i32 = if dark { 1 } else { 0 };
         _ = DwmSetWindowAttribute(
             hwnd,
-            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
-            &value as *const i32 as LPCVOID,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &value as *const i32 as *const _,
             std::mem::size_of::<i32>() as u32,
         );
     }
@@ -442,9 +438,9 @@ unsafe fn tray_add(hwnd: HWND) {
             cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
             hWnd: hwnd,
             uID: TRAY_ID,
-            uFlags: (NIF_MESSAGE | NIF_ICON | NIF_TIP) as u32,
+            uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage: WM_APP_TRAY as u32, // posted on mouse activity
-            hIcon: LoadIconW(None, PCWSTR(IDI_APPLICATION.0.cast())),
+            hIcon: LoadIconW(None, IDI_APPLICATION).expect("LoadIconW failed"),
             ..Default::default()
         };
         // Fixed [WCHAR;128] buffer (e91's PROCESSENTRY32W rule): write the
@@ -452,7 +448,7 @@ unsafe fn tray_add(hwnd: HWND) {
         for (i, unit) in "e99 todo".encode_utf16().take(127).enumerate() {
             nid.szTip[i] = unit;
         }
-        _ = Shell_NotifyIconW(NIM_ADD as u32, &mut nid);
+        _ = Shell_NotifyIconW(NIM_ADD, &mut nid);
     }
 }
 
@@ -464,20 +460,20 @@ unsafe fn tray_delete(hwnd: HWND) {
             uID: TRAY_ID,
             ..Default::default()
         };
-        _ = Shell_NotifyIconW(NIM_DELETE as u32, &mut nid);
+        _ = Shell_NotifyIconW(NIM_DELETE, &mut nid);
     }
 }
 
 unsafe fn show_tray_menu(hwnd: HWND) {
     unsafe {
-        let menu = CreatePopupMenu();
+        let menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         _ = AppendMenuW(
             menu,
-            MF_STRING as u32,
+            MF_STRING,
             IDM_TRAY_RESTORE as usize,
             w!("&Restore"),
         );
-        _ = AppendMenuW(menu, MF_STRING as u32, IDM_TRAY_EXIT as usize, w!("E&xit"));
+        _ = AppendMenuW(menu, MF_STRING, IDM_TRAY_EXIT as usize, w!("E&xit"));
 
         // The two-step dismissal dance (documented since Windows 95):
         // SetForegroundWindow BEFORE TrackPopupMenu, else the menu won't
@@ -486,10 +482,10 @@ unsafe fn show_tray_menu(hwnd: HWND) {
 
         let mut pt = POINT::default();
         _ = GetCursorPos(&mut pt);
-        _ = TrackPopupMenu(menu, TPM_RIGHTBUTTON as u32, pt.x, pt.y, None, hwnd, None);
+        _ = TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, None, hwnd, None);
         // ...and a WM_NULL right after, to force the taskbar thread to
         // notice the foreground change (KB Q135788, still true today).
-        _ = PostMessageW(Some(hwnd), WM_NULL as u32, 0, 0);
+        _ = PostMessageW(Some(hwnd), WM_NULL,WPARAM(0),LPARAM(0));
         _ = DestroyMenu(menu);
     }
 }
@@ -504,9 +500,7 @@ unsafe fn add_todo(state: &mut State) {
         }
         let mut buf = vec![0u16; len as usize + 1];
         let copied = GetWindowTextW(
-            state.hwnd_entry,
-            PWSTR::from_raw(buf.as_mut_ptr()),
-            buf.len() as i32,
+            state.hwnd_entry,&mut buf,
         );
         buf.truncate(copied as usize);
         state.todos.push((String::from_utf16_lossy(&buf), false));
@@ -520,12 +514,12 @@ unsafe fn add_todo(state: &mut State) {
 
 unsafe fn toggle_selected(state: &mut State) {
     unsafe {
-        let sel = SendMessageW(state.hwnd_list, LB_GETCURSEL as u32, 0, 0) as i32;
+        let sel = SendMessageW(state.hwnd_list, LB_GETCURSEL,None,None).0 as i32;
         if sel != LB_ERR && (sel as usize) < state.todos.len() {
             state.todos[sel as usize].1 = !state.todos[sel as usize].1;
             refresh_list(state);
             // Keep the selection on the toggled row (it just moved content).
-            SendMessageW(state.hwnd_list, LB_SETCURSEL as u32, sel as usize, 0);
+            SendMessageW(state.hwnd_list, LB_SETCURSEL,Some(WPARAM(sel as usize)),None);
             refresh_status(state);
         }
     }
@@ -533,7 +527,7 @@ unsafe fn toggle_selected(state: &mut State) {
 
 unsafe fn delete_selected(state: &mut State) {
     unsafe {
-        let sel = SendMessageW(state.hwnd_list, LB_GETCURSEL as u32, 0, 0) as i32;
+        let sel = SendMessageW(state.hwnd_list, LB_GETCURSEL,None,None).0 as i32;
         if sel != LB_ERR && (sel as usize) < state.todos.len() {
             state.todos.remove(sel as usize);
             refresh_list(state);
@@ -544,26 +538,26 @@ unsafe fn delete_selected(state: &mut State) {
 
 // ---- wndproc ---------------------------------------------------------------
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let id = (wparam & 0xffff) as u16 as i32;
-                let code = ((wparam >> 16) & 0xffff) as u16 as i32;
+                let id = (wparam.0 & 0xffff) as u16 as i32;
+                let code = ((wparam.0 >> 16) & 0xffff) as u16 as i32;
 
                 // Controls first (they carry a notification code)...
                 match (id, code) {
                     (IDC_ADD, BN_CLICKED) => {
                         add_todo(state);
-                        return 0;
+                        return LRESULT(0);
                     }
                     (IDC_LIST, LBN_DBLCLK) => {
                         toggle_selected(state);
-                        return 0;
+                        return LRESULT(0);
                     }
                     _ => {}
                 }
@@ -573,7 +567,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 match id as u32 {
                     IDM_EXIT | IDM_TRAY_EXIT => {
                         _ = DestroyWindow(hwnd);
-                        0
+                        LRESULT(0)
                     }
                     IDM_TRAY_RESTORE => {
                         // Restore from a tray click: un-minimize, come up.
@@ -581,15 +575,15 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             _ = ShowWindow(hwnd, SW_RESTORE);
                         }
                         _ = SetForegroundWindow(hwnd);
-                        0
+                        LRESULT(0)
                     }
                     IDM_FOCUS_ENTRY => {
                         _ = SetFocus(Some(state.hwnd_entry));
-                        0
+                        LRESULT(0)
                     }
                     IDM_DELETE => {
                         delete_selected(state);
-                        0
+                        LRESULT(0)
                     }
                     IDM_SAVE => {
                         save_todos(&state.todos);
@@ -598,7 +592,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             state.todos.len(),
                             todos_path().display()
                         );
-                        0
+                        LRESULT(0)
                     }
                     IDM_DARK => {
                         state.dark = !state.dark;
@@ -611,7 +605,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             (MF_BYCOMMAND | if state.dark { MF_CHECKED } else { MF_UNCHECKED })
                                 as u32,
                         );
-                        0
+                        LRESULT(0)
                     }
                     IDM_ABOUT => {
                         // TaskDialog: the comctl32 heir of MessageBoxW.
@@ -630,7 +624,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             None,
                         )
                         .ok();
-                        0
+                        LRESULT(0)
                     }
                     _ => DefWindowProcW(hwnd, message, wparam, lparam),
                 }
@@ -639,7 +633,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
             // ---- Tray mailbox: the shell posts WM_APP_TRAY with the mouse
             // message in lparam. (lparam, not wparam — tray quirk.)
             WM_APP_TRAY => {
-                match lparam as i32 {
+                match lparam {
                     WM_LBUTTONUP => {
                         if IsIconic(hwnd).as_bool() {
                             _ = ShowWindow(hwnd, SW_RESTORE);
@@ -649,12 +643,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     WM_RBUTTONUP => show_tray_menu(hwnd),
                     _ => {}
                 }
-                0
+                LRESULT(0)
             }
 
             WM_SIZE => {
                 layout(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_DESTROY => {
@@ -666,7 +660,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

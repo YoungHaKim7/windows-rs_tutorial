@@ -27,10 +27,17 @@
 //!
 //! Run: `cargo run -p e70_splitter_window`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Private "the splitter moved" message (WM_APP range = app-defined).
-const WM_APP_SPLIT: i32 = WM_APP + 1;
+const WM_APP_SPLIT: u32 = WM_APP + 1;
 
 /// Width of the splitter strip itself.
 const SPLIT_W: i32 = 6;
@@ -46,8 +53,7 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         // ---- The splitter's own class ---------------------------------
         // Its entire personality is the class cursor: hovering the strip
@@ -55,9 +61,9 @@ fn main() {
         // class brush (COLOR_3DFACE = the standard dialog gray).
         let splitter_class = WNDCLASSW {
             lpfnWndProc: Some(splitter_wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_SIZEWE.0.cast())),
-            hbrBackground: ((COLOR_3DFACE + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_SIZEWE).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_3DFACE.0 + 1) as _),
             lpszClassName: w!("e70_splitter"),
             ..Default::default() // no CS_HREDRAW: 6px windows don't need it
         };
@@ -65,11 +71,11 @@ fn main() {
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e70_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -77,21 +83,20 @@ fn main() {
         let state = Box::into_raw(Box::new(State { split_x: 320 }));
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e70_class"),
             w!("e70 · Splitter — drag the strip between the panes"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             760,
             420,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -132,57 +137,59 @@ unsafe fn layout(hwnd: HWND) {
         // it too, but being explicit is the habit you want).
         if !state.split_x.is_negative() {
             _ = SetWindowPos(
-                GetDlgItem(Some(hwnd), 1001), // left EDIT
+                GetDlgItem(Some(hwnd), 1001).unwrap(), // left EDIT
                 None,
                 0,
                 0,
                 state.split_x,
                 rc.bottom,
-                SWP_NOZORDER as u32,
+                SWP_NOZORDER,
             );
             _ = SetWindowPos(
-                GetDlgItem(Some(hwnd), 1002), // the splitter
+                GetDlgItem(Some(hwnd), 1002).unwrap(), // the splitter
                 None,
                 state.split_x,
                 0,
                 SPLIT_W,
                 rc.bottom,
-                SWP_NOZORDER as u32,
+                SWP_NOZORDER,
             );
             _ = SetWindowPos(
-                GetDlgItem(Some(hwnd), 1003), // right EDIT
+                GetDlgItem(Some(hwnd), 1003).unwrap(), // right EDIT
                 None,
                 state.split_x + SPLIT_W,
                 0,
                 w - state.split_x - SPLIT_W,
                 rc.bottom,
-                SWP_NOZORDER as u32,
+                SWP_NOZORDER,
             );
         }
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
 
             WM_CREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 let instance = (*cs).hInstance;
-                let edit_style = (WS_CHILD
-                    | WS_VISIBLE
-                    | WS_VSCROLL
-                    | ES_MULTILINE
-                    | ES_READONLY
-                    | ES_AUTOVSCROLL) as u32;
+                let edit_style = WINDOW_STYLE(
+                    WS_CHILD.0
+                        | WS_VISIBLE.0
+                        | WS_VSCROLL.0
+                        | ES_MULTILINE as u32
+                        | ES_READONLY as u32
+                        | ES_AUTOVSCROLL as u32,
+                );
 
                 let left = CreateWindowExW(
-                    WS_EX_CLIENTEDGE as u32,
+                    WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!(""),
                     edit_style,
@@ -191,13 +198,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     0,
                     0, // sized by layout()
                     Some(hwnd),
-                    Some(1001usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(1001usize as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!left.is_null());
+                ).expect("CreateWindowExW failed");
                 let right = CreateWindowExW(
-                    WS_EX_CLIENTEDGE as u32,
+                    WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!(""),
                     edit_style,
@@ -206,27 +212,25 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     0,
                     0,
                     Some(hwnd),
-                    Some(1003usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(1003usize as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!right.is_null());
+                ).expect("CreateWindowExW failed");
 
                 let splitter = CreateWindowExW(
-                    0,
+                    WINDOW_EX_STYLE(0),
                     w!("e70_splitter"), // our class, not "BUTTON"/"EDIT"
                     w!(""),
-                    (WS_CHILD | WS_VISIBLE) as u32,
+                    WS_CHILD | WS_VISIBLE,
                     0,
                     0,
                     0,
                     0,
                     Some(hwnd),
-                    Some(1002usize as HMENU),
-                    Some(instance),
+                    Some(HMENU(1002usize as _)),
+                    Some(instance.into()),
                     None,
-                );
-                debug_assert!(!splitter.is_null());
+                ).expect("CreateWindowExW failed");
                 let _ = splitter;
 
                 // Content for the panes (EDIT wants CRLF line breaks).
@@ -242,22 +246,22 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 _ = SetWindowTextW(right, &HSTRING::from(ipsum));
 
                 layout(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_SIZE => {
                 layout(hwnd);
-                0
+                LRESULT(0)
             }
 
             // The splitter's drag report: wparam = desired split_x in
             // parent client coordinates. Update state, run the layout.
             WM_APP_SPLIT => {
                 if let Some(state) = state_of(hwnd) {
-                    state.split_x = wparam as i32;
+                    state.split_x = wparam.0 as i32;
                 }
                 layout(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -271,7 +275,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
@@ -282,20 +286,20 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 // ======================================================================
 // The splitter child window
 // ======================================================================
-extern "system" fn splitter_wndproc(
+unsafe extern "system" fn splitter_wndproc(
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             // Leash the mouse (e13 technique): from here until
             // WM_LBUTTONUP every mouse message — even far outside this
             // 6-pixel strip — is delivered to US.
             WM_LBUTTONDOWN => {
                 _ = SetCapture(hwnd);
-                0
+                LRESULT(0)
             }
 
             WM_MOUSEMOVE => {
@@ -303,7 +307,7 @@ extern "system" fn splitter_wndproc(
                 // stateless way to ask; no bool needed anywhere.
                 if GetCapture() == hwnd {
                     let parent = GetParent(hwnd);
-                    if !parent.is_null() {
+                    if !parent.is_invalid() {
                         // The splitter's own client x is useless (0..6) —
                         // we need the pointer in PARENT coordinates.
                         // Screen coordinates are the neutral ground: take
@@ -316,17 +320,17 @@ extern "system" fn splitter_wndproc(
                         // Hand the request to the parent — SEND, not POST:
                         // layout lands synchronously, so the panes track
                         // the cursor with no lag or queue pile-up.
-                        SendMessageW(parent, WM_APP_SPLIT as u32, pt.x as WPARAM, 0);
+                        SendMessageW(parent, WM_APP_SPLIT as u32,Some(WPARAM(pt.x)),None);
                     }
                 }
-                0
+                LRESULT(0)
             }
 
             WM_LBUTTONUP => {
                 if GetCapture() == hwnd {
                     _ = ReleaseCapture();
                 }
-                0
+                LRESULT(0)
             }
 
             WM_CAPTURECHANGED => {
@@ -334,7 +338,7 @@ extern "system" fn splitter_wndproc(
                 // another window grabbed it...). Nothing to clean up since
                 // we keep no drag state — this arm exists to document that
                 // the stateless design is why that is okay.
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

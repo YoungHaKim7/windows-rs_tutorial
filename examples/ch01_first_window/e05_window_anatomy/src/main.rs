@@ -12,7 +12,13 @@
 //!
 //! Run: `cargo run -p e05_window_anatomy`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Convert a Rust &str into a null-terminated UTF-16 buffer — the shape
 /// Win32 "W" functions expect. Keep the returned Vec alive as long as the
@@ -29,8 +35,7 @@ fn main() {
         // Almost all window APIs take the exe's module handle. It anchors
         // things owned per-module: the class registration below, resources
         // (icons, strings), window menus...
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         // ============================================================
         // WNDCLASSW — the blueprint shared by many windows
@@ -46,7 +51,7 @@ fn main() {
             //   CS_HREDRAW / CS_VREDRAW — redraw the *whole* window on
             //   horizontal / vertical resize (cheap & simple; causes a
             //   visible flash; we fix flicker with double buffering in e26).
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
 
             // cbClsExtra / cbWndExtra: bytes of extra storage Windows
             // reserves per class / per window. We'll use the window-bytes
@@ -54,19 +59,19 @@ fn main() {
             cbClsExtra: 0,
             cbWndExtra: 0,
 
-            hInstance: instance,
+            hInstance: instance.into(),
 
             // hIcon: the icon in the title bar / taskbar. None means
             // "infer from the class"; we load custom icons in e39.
-            hIcon: LoadIconW(None, PCWSTR(IDI_APPLICATION.0.cast())),
+            hIcon: LoadIconW(None, IDI_APPLICATION).expect("LoadIconW failed"),
 
             // hCursor: mouse pointer shape over the client area.
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
 
             // hbrBackground: what the client area is cleared with before
             // WM_PAINT. (COLOR_WINDOW + 1) = "system window color" — the +1
             // is because color indices 0.. are smuggled in as fake handles.
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
 
             // lpszMenuName: a resource menu to attach — we have none yet
             // (menus arrive in e33, built in code, not resources).
@@ -88,7 +93,7 @@ fn main() {
             // --- extended styles (the exotic ones) --------------------
             // Accept files dragged from Explorer (see e75 for the full
             // treatment). Regular styles below cover the everyday look.
-            WS_EX_ACCEPTFILES as usize as u32,
+            WS_EX_ACCEPTFILES,
             // --- class name: which blueprint --------------------------
             w!("e05_class"),
             // --- window name: the title-bar caption --------------------
@@ -98,7 +103,7 @@ fn main() {
             //   | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX
             //   | WS_MAXIMIZEBOX — "a normal top-level window".
             // NOTE: no WS_VISIBLE this time — we show it manually below.
-            WS_OVERLAPPEDWINDOW as u32,
+            WS_OVERLAPPEDWINDOW,
             // --- position and size ------------------------------------
             // x/y in *screen* coordinates; CW_USEDEFAULT lets the window
             // manager cascade new windows. Width/height in pixels
@@ -119,13 +124,12 @@ fn main() {
             None,
             // --- instance ----------------------------------------------
             // The module that owns the window; usually your exe.
-            Some(instance),
+            Some(instance.into()),
             // --- lpparam ------------------------------------------------
             // Extra data delivered to WM_CREATE. We don't need any; the
             // GWLP_USERDATA pattern in e65 is the modern alternative.
             None,
-        );
-        debug_assert!(!hwnd.is_null(), "CreateWindowExW failed");
+        ).expect("CreateWindowExW failed");
 
         // ============================================================
         // Showing the window — the WS_VISIBLE shortcut, spelled out
@@ -146,9 +150,9 @@ fn main() {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -170,22 +174,21 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     // Rect shrinks per line: quick manual text layout.
                     let mut r = rect;
                     r.top += 20 + i as i32 * 28;
-                    let wide = to_wide(line); // must outlive the DrawTextW call
+                    let mut wide = to_wide(line); // must outlive the DrawTextW call
+                    let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        hdc,&mut wide[..wide_len],
                         &mut r,
-                        (DT_LEFT | DT_SINGLELINE) as u32,
+                        DT_LEFT | DT_SINGLELINE,
                     );
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

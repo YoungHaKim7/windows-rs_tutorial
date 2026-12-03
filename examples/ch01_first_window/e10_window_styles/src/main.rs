@@ -16,39 +16,43 @@
 //!
 //! Run: `cargo run -p e10_window_styles`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e10_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e10_class"),
             w!("e10 · Window Styles"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             560,
             340,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -71,19 +75,19 @@ unsafe fn apply_style(hwnd: HWND, new_style: u32) {
             0,
             0,
             0,
-            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED) as u32,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
         );
         _ = InvalidateRect(Some(hwnd), None, true);
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_KEYDOWN => {
                 // For digits and letters the virtual-key code equals ASCII,
                 // so casting to char keeps the match readable.
-                match wparam as u8 as char {
+                match wparam.0 as u8 as char {
                     '1'..='5' => {
                         let bit = [
                             WS_CAPTION,
@@ -91,16 +95,16 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             WS_MINIMIZEBOX,
                             WS_MAXIMIZEBOX,
                             WS_SYSMENU,
-                        ][(wparam as u8 - b'1') as usize];
+                        ][(wparam.0 as u8 - b'1') as usize];
                         let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
                         apply_style(hwnd, style ^ bit as u32); // XOR = toggle
-                        0
+                        LRESULT(0)
                     }
                     'T' | 't' => {
                         // Topmost is better flipped via SetWindowPos's
                         // "insert after" argument than by editing WS_EX_*.
                         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-                        let is_topmost = ex & WS_EX_TOPMOST as u32 != 0;
+                        let is_topmost = ex & WS_EX_TOPMOST.0 != 0;
                         _ = SetWindowPos(
                             hwnd,
                             Some(if is_topmost {
@@ -112,10 +116,10 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                             0,
                             0,
                             0,
-                            (SWP_NOMOVE | SWP_NOSIZE) as u32,
+                            SWP_NOMOVE | SWP_NOSIZE,
                         );
                         _ = InvalidateRect(Some(hwnd), None, true);
-                        0
+                        LRESULT(0)
                     }
                     // VK_ESCAPE (0x1B) — patterns can't contain `as` casts,
                     // so spell the virtual key as its character literal.
@@ -123,9 +127,9 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         // Safety hatch: with the caption toggled off there's
                         // no close button — Esc still works.
                         _ = DestroyWindow(hwnd);
-                        0
+                        LRESULT(0)
                     }
-                    _ => 0,
+                    _ => LRESULT(0),
                 }
             }
             WM_PAINT => {
@@ -139,27 +143,27 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 let lines = [
                     format!(
                         "{} [1]  WS_CAPTION      title bar + draggable frame",
-                        mark(style & WS_CAPTION as u32 != 0)
+                        mark(style & WS_CAPTION.0 != 0)
                     ),
                     format!(
                         "{} [2]  WS_THICKFRAME   resize borders",
-                        mark(style & WS_THICKFRAME as u32 != 0)
+                        mark(style & WS_THICKFRAME.0 != 0)
                     ),
                     format!(
                         "{} [3]  WS_MINIMIZEBOX  minimize button",
-                        mark(style & WS_MINIMIZEBOX as u32 != 0)
+                        mark(style & WS_MINIMIZEBOX.0 != 0)
                     ),
                     format!(
                         "{} [4]  WS_MAXIMIZEBOX  maximize button",
-                        mark(style & WS_MAXIMIZEBOX as u32 != 0)
+                        mark(style & WS_MAXIMIZEBOX.0 != 0)
                     ),
                     format!(
                         "{} [5]  WS_SYSMENU      system menu (X / Alt+Space)",
-                        mark(style & WS_SYSMENU as u32 != 0)
+                        mark(style & WS_SYSMENU.0 != 0)
                     ),
                     format!(
                         "{} [T]  WS_EX_TOPMOST   float above other windows",
-                        mark(ex_style & WS_EX_TOPMOST as u32 != 0)
+                        mark(ex_style & WS_EX_TOPMOST.0 != 0)
                     ),
                     String::new(),
                     "Esc = quit".to_string(),
@@ -170,22 +174,21 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 for (i, line) in lines.iter().enumerate() {
                     let mut r = rect;
                     r.top += 24 + i as i32 * 26;
-                    let wide = to_wide(line);
+                    let mut wide = to_wide(line);
+                    let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        hdc,&mut wide[..wide_len],
                         &mut r,
-                        (DT_LEFT | DT_SINGLELINE) as u32,
+                        DT_LEFT | DT_SINGLELINE,
                     );
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

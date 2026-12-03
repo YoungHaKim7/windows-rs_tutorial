@@ -21,7 +21,14 @@
 //!
 //! Run: `cargo run -p e58_task_dialog`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Main-window button that pops the task dialog.
 const IDC_ASK: i32 = 1001;
@@ -36,54 +43,51 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e58_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e58_class"),
             w!("e58 · Task Dialog — the modern question"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             500,
             240,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
         let ask = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Ask me anything"),
-            (WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON) as u32,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
             20,
             30,
             150,
             32,
             Some(hwnd),
-            Some(IDC_ASK as usize as HMENU),
-            Some(instance),
+            Some(HMENU(IDC_ASK as _)),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!ask.is_null());
+        ).expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -103,7 +107,7 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 /// The task-dialog callback: notification code in msg, payload in wparam.
 /// lprefdata is the lpCallbackData we put in the config — here the main
 /// window's HWND, so the callback can talk back to our state.
-extern "system" fn callback(
+unsafe extern "system" fn callback(
     _hwnd: HWND,
     notification: u32,
     wparam: WPARAM,
@@ -111,11 +115,11 @@ extern "system" fn callback(
     lprefdata: isize,
 ) -> HRESULT {
     unsafe {
-        if notification == TDN_BUTTON_CLICKED as u32 {
+        if notification == TDN_BUTTON_CLICKED {
             // wparam = the clicked button id (ours, or IDCANCEL=2 for the
             // auto-added cancel). Record it on the main window.
             if let Some(state) = state_of(lprefdata as HWND) {
-                state.last_clicked = wparam as i32;
+                state.last_clicked = wparam.0 as i32;
             }
         }
         // S_OK: "notification handled, proceed" (for TDN_BUTTON_CLICKED
@@ -179,17 +183,17 @@ unsafe fn run_task_dialog(owner: HWND) -> (i32, bool) {
     }
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_COMMAND => {
-                let notification = ((wparam >> 16) & 0xffff) as u32;
-                let control_id = (wparam & 0xffff) as u32;
-                if notification == BN_CLICKED as u32 && control_id == IDC_ASK as u32 {
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as u32;
+                if notification == BN_CLICKED && control_id == IDC_ASK as u32 {
                     let (selection, verified) = run_task_dialog(hwnd);
                     let what = match selection {
                         IDB_SAVE => "save",
@@ -206,7 +210,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         )),
                     );
                 }
-                0
+                LRESULT(0)
             }
             WM_DESTROY => {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
@@ -215,7 +219,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }

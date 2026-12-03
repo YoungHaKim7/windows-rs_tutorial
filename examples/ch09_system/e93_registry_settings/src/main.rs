@@ -25,7 +25,15 @@
 //!
 //! Run: `cargo run -p e93_registry_settings`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::Security::*,
+    Win32::System::LibraryLoader::*,
+    Win32::System::Registry::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Where our four DWORDs live. RegCreateKeyExW creates every missing level
 /// of this path on first write — no need to pre-create anything.
@@ -51,7 +59,7 @@ fn main() {
             SUBKEY,
             None,                           // reserved, must be None
             PCWSTR::null(),                 // no class string
-            REG_OPTION_NON_VOLATILE as u32, // a normal (on-disk) key
+            REG_OPTION_NON_VOLATILE, // a normal (on-disk) key
             (KEY_READ | KEY_WRITE) as REGSAM,
             None, // default security
             &mut hkey,
@@ -73,16 +81,15 @@ fn main() {
         let h = read_dword(hkey, w!("h")).map(|v| v as i32).unwrap_or(360);
 
         // ---- 2. The usual window, positioned from what we just read ------
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e93_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -94,20 +101,19 @@ fn main() {
         };
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e93_class"),
             &HSTRING::from(title),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             x,
             y,
             w,
             h,
             None,
             None,
-            Some(instance),
+            Some(instance.into()),
             None,
-        );
-        debug_assert!(!hwnd.is_null());
+        ).expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::new(State { hkey, restored }));
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -167,13 +173,13 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         };
 
-        match message as i32 {
+        match message {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
@@ -197,14 +203,12 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     _ = TextOutW(
                         hdc,
                         16,
-                        16 + i as i32 * 28,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        16 + i as i32 * 28,&wide[..wide.len() - 1],
                     );
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             WM_DESTROY => {
@@ -232,7 +236,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     drop(Box::from_raw(ptr));
                 }
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),

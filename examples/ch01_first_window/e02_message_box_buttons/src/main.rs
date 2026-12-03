@@ -11,7 +11,7 @@
 //!
 //! Run: `cargo run -p e02_message_box_buttons`
 
-use windows::{Win32::*, core::*};
+use windows::{Win32::Foundation::*, Win32::UI::WindowsAndMessaging::*, core::*};
 
 fn main() {
     unsafe {
@@ -21,7 +21,7 @@ fn main() {
             None, // no owner window
             w!("Save your changes before exiting?"),
             w!("e02 · Buttons and Icons"),
-            (MB_YESNOCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) as u32,
+            MB_YESNOCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
         );
 
         // The return value tells you which button was clicked (or IDTIMEOUT
@@ -33,7 +33,7 @@ fn main() {
             IDCANCEL => "Cancel  — keep the app running",
             _ => "Unexpected return value!",
         };
-        println!("MessageBoxW returned {choice}: {answer}");
+        println!("MessageBoxW returned {}: {answer}", choice.0);
 
         // Same function, different costume: an "error" box with a single OK.
         // Escape and Enter both dismiss it (MB_OK has only one outcome).
@@ -43,7 +43,7 @@ fn main() {
                 "That was a MessageBoxW with:\n\u{2022} MB_YESNOCANCEL + MB_ICONWARNING\n\u{2022} MB_DEFBUTTON2 (No was the default)\n\u{2022} and this one: MB_OK + MB_ICONINFORMATION"
             ),
             w!("Recap"),
-            (MB_OK | MB_ICONINFORMATION) as u32,
+            MB_OK | MB_ICONINFORMATION,
         );
     }
 }

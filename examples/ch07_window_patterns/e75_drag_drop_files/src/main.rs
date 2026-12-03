@@ -31,7 +31,14 @@
 //!
 //! Run: `cargo run -p e75_drag_drop_files`
 
-use windows::{Win32::*, core::*};
+use windows::{
+    Win32::Foundation::*,
+    Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*,
+    Win32::UI::Shell::*,
+    Win32::UI::WindowsAndMessaging::*,
+    core::*,
+};
 
 /// Paint at most this many paths, then a "+N more" line.
 const MAX_SHOWN: usize = 10;
@@ -43,16 +50,15 @@ struct State {
 
 fn main() {
     unsafe {
-        let instance = GetModuleHandleW(PCWSTR::null());
-        debug_assert!(!instance.is_null());
+        let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
-            hInstance: instance,
-            hCursor: LoadCursorW(None, PCWSTR(IDC_ARROW.0.cast())),
-            hbrBackground: ((COLOR_WINDOW + 1) as isize) as HBRUSH,
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e75_class"),
-            style: (CS_HREDRAW | CS_VREDRAW) as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
         debug_assert!(RegisterClassW(&wc) != 0);
@@ -60,21 +66,20 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
 
         let hwnd = CreateWindowExW(
-            0,
+            WINDOW_EX_STYLE(0),
             w!("e75_class"),
             w!("e75 · Drag & Drop — drop files from Explorer here"),
-            (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             680,
             420,
             None,
             None,
-            Some(instance),
-            Some(state as LPVOID),
-        );
-        debug_assert!(!hwnd.is_null());
-        if hwnd.is_null() {
+            Some(instance.into()),
+            Some(state as *const _),
+        ).expect("CreateWindowExW failed");
+        if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
 
@@ -94,18 +99,19 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-    (red as u32) | ((green as u32) << 8) | ((blue as u32) << 16)
+        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        match message as i32 {
+        match message {
             WM_NCCREATE => {
-                let cs = lparam as *const CREATESTRUCTW;
+                let cs = lparam.0 as *const CREATESTRUCTW;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, (*cs).lpCreateParams as isize);
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
@@ -115,14 +121,14 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                 // window's internal WS_EX_ACCEPTFILES bit on — the same
                 // flag e05 set through CreateWindowExW's exStyle.
                 DragAcceptFiles(hwnd, true);
-                0
+                LRESULT(0)
             }
 
             // wparam = HDROP, an opaque shell handle. Note what it is NOT:
             // not a file list pointer, not global memory you may read —
             // DragQueryFileW is the only legal accessor.
             WM_DROPFILES => {
-                let hdrop = wparam as HDROP;
+                let hdrop = HDROP(wparam.0 as _);
 
                 // Query 1 — the count: index 0xFFFFFFFF means "no file,
                 // just tell me how many". (The C docs spell it
@@ -155,7 +161,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                     state.paths = paths;
                 }
                 _ = InvalidateRect(Some(hwnd), None, true);
-                0
+                LRESULT(0)
             }
 
             WM_PAINT => {
@@ -168,33 +174,30 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
                 let Some(state) = state_of(hwnd) else {
                     _ = EndPaint(hwnd, &ps);
-                    return 0;
+                    return LRESULT(0);
                 };
 
                 if state.paths.is_empty() {
                     _ = SetTextColor(hdc, rgb(0x80, 0x80, 0x80));
-                    let wide = to_wide("drop files from an Explorer window onto this one");
+                    let mut wide = to_wide("drop files from an Explorer window onto this one");
                     let mut area = rc;
+                    let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,
-                        PCWSTR::from_raw(wide.as_ptr()),
-                        -1,
+                        hdc,&mut wide[..wide_len],
                         &mut area,
-                        (DT_CENTER | DT_VCENTER | DT_SINGLELINE) as u32,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                     );
                 } else {
                     _ = SetTextColor(hdc, rgb(0x20, 0x20, 0x20));
                     let header = to_wide(&format!("{} file(s) dropped:", state.paths.len()));
-                    _ = TextOutW(hdc, 16, 14, PCWSTR::from_raw(header.as_ptr()), -1);
+                    _ = TextOutW(hdc, 16, 14, &header[..header.len() - 1]);
 
                     for (i, path) in state.paths.iter().take(MAX_SHOWN).enumerate() {
                         let wide = to_wide(path);
                         _ = TextOutW(
                             hdc,
                             28,
-                            40 + i as i32 * 20,
-                            PCWSTR::from_raw(wide.as_ptr()),
-                            -1,
+                            40 + i as i32 * 20,&wide[..wide.len() - 1],
                         );
                     }
                     if state.paths.len() > MAX_SHOWN {
@@ -204,15 +207,13 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
                         _ = TextOutW(
                             hdc,
                             28,
-                            40 + MAX_SHOWN as i32 * 20,
-                            PCWSTR::from_raw(more.as_ptr()),
-                            -1,
+                            40 + MAX_SHOWN as i32 * 20,&more[..more.len() - 1],
                         );
                     }
                 }
 
                 _ = EndPaint(hwnd, &ps);
-                0
+                LRESULT(0)
             }
 
             WM_NCDESTROY => {
@@ -226,7 +227,7 @@ extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPA
 
             WM_DESTROY => {
                 PostQuitMessage(0);
-                0
+                LRESULT(0)
             }
 
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
