@@ -1,0 +1,72 @@
+name: Rust CI (Windows)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 1
+  CARGO_PROFILE_RELEASE_DEBUG: 1
+  RUST_BACKTRACE: short
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fmt:
+    name: Rustfmt
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+  clippy:
+    name: Clippy (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      # NOTE: every example is a plain GUI binary — the workspace has no lib
+      # and no test targets, so `--lib`/`--tests` would abort with
+      # "no library targets found". Lint the bins, that is all there is.
+      - name: Clippy all features
+        run: cargo clippy --workspace --all-features --bins -- -D warnings
+
+      # No example declares default features, so a --no-default-features
+      # pass would be a byte-for-byte duplicate of the run above — skipped.
+
+  build:
+    name: Build all examples (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # All 100 examples are GUI binaries with no unit tests, so the CI
+      # gate is "everything compiles and links" (plus clippy/fmt above).
+      - name: Build workspace
+        run: cargo build --workspace --all-features
