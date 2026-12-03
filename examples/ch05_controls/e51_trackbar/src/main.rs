@@ -20,12 +20,8 @@
 //! Run: `cargo run -p e51_trackbar`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 // windows-rs 0.101 does not ship TBM_GETPOS (= WM_USER, 0x0400);
@@ -78,7 +74,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -98,7 +95,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // TBM_SETRANGE packs BOTH ends into lparam — low 16 bits = min,
         // high 16 = max (the ancient MAKELPARAM layout). wparam = whether
@@ -110,13 +108,13 @@ fn main() {
             ((VOLUME_MIN as usize) | ((VOLUME_MAX as usize) << 16)) as LPARAM,
         );
         // Park the thumb somewhere visible.
-        SendMessageW(track, TBM_SETPOS,Some(WPARAM(1)),Some(LPARAM(30))); // wparam=redraw, lparam=pos
+        SendMessageW(track, TBM_SETPOS, Some(WPARAM(1)), Some(LPARAM(30))); // wparam=redraw, lparam=pos
         // Tick marks, one message each: 0 / 25 / 50 / 75 / 100. (They only
         // draw on the side you style — TBS_BOTH would do both sides; the
         // default bottom-only is fine here.) TBS_AUTOTICKS in the style
         // would instead tick automatically once per range increment.
         for &tic in &[0, 25, 50, 75, 100] {
-            SendMessageW(track, TBM_SETTIC,None,Some(LPARAM(tic as isize)));
+            SendMessageW(track, TBM_SETTIC, None, Some(LPARAM(tic as isize)));
         }
 
         if let Some(s) = state_of(hwnd) {
@@ -140,15 +138,19 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -169,7 +171,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 // unlike a scrollbar the trackbar has already done its own
                 // line/page math and updated its position. One question to
                 // ask, one answer to use:
-                state.volume = SendMessageW(state.hwnd_trackbar, TBM_GETPOS,None,None).0 as i32;
+                state.volume = SendMessageW(state.hwnd_trackbar, TBM_GETPOS, None, None).0 as i32;
                 _ = InvalidateRect(Some(hwnd), None, true);
                 LRESULT(0)
             }
@@ -208,11 +210,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 
                 let text = to_wide(&format!("volume = {} / 100", state.volume));
                 _ = SetBkMode(hdc, TRANSPARENT);
-                _ = TextOutW(
-                    hdc,
-                    x0,
-                    y0 + h + 12,&text[..text.len() - 1],
-                );
+                _ = TextOutW(hdc, x0, y0 + h + 12, &text[..text.len() - 1]);
                 _ = SetBkMode(hdc, OPAQUE);
 
                 _ = EndPaint(hwnd, &ps);

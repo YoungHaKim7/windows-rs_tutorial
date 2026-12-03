@@ -29,11 +29,8 @@
 
 use std::io::Write as _;
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 #[derive(Default)]
@@ -72,7 +69,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -191,7 +189,12 @@ unsafe fn save_capture(state: &State) -> std::io::Result<std::path::PathBuf> {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -256,11 +259,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 
                 _ = SetBkMode(hdc, TRANSPARENT);
                 let hint = to_wide("R = recapture · S = save screen_capture.bmp");
-                _ = TextOutW(
-                    hdc,
-                    8,
-                    8,&hint[..hint.len() - 1],
-                );
+                _ = TextOutW(hdc, 8, 8, &hint[..hint.len() - 1]);
 
                 _ = EndPaint(hwnd, &ps);
                 LRESULT(0)

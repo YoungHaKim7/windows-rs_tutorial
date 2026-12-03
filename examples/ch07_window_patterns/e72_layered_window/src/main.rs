@@ -28,13 +28,9 @@
 //! Run: `cargo run -p e72_layered_window`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 // windows-rs 0.101 does not ship TBM_GETPOS (= WM_USER, 0x0400);
@@ -98,7 +94,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -119,8 +116,7 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -135,12 +131,7 @@ unsafe fn apply_window_attributes(hwnd: HWND) {
         if state.alpha_mode {
             // LWA_ALPHA: the crKey argument is ignored; bAlpha is the whole
             // window's opacity, children included.
-            _ = SetLayeredWindowAttributes(
-                hwnd,
-                0,
-                state.alpha.clamp(30, 255) as u8,
-                LWA_ALPHA,
-            );
+            _ = SetLayeredWindowAttributes(hwnd, 0, state.alpha.clamp(30, 255) as u8, LWA_ALPHA);
         } else {
             // LWA_COLORKEY: bAlpha is ignored; every pixel EXACTLY equal to
             // crKey is punched out (no partial blending, no antialiasing —
@@ -150,7 +141,12 @@ unsafe fn apply_window_attributes(hwnd: HWND) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -176,7 +172,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_ALPHA as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 // Range 30..255 (the 30 floor keeps the window findable),
                 // then park the thumb at fully opaque. Both ends of the
@@ -187,7 +184,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     1, // redraw afterwards
                     (30 | (255 << 16)) as LPARAM,
                 );
-                SendMessageW(track, TBM_SETPOS,Some(WPARAM(1)),Some(LPARAM(255)));
+                SendMessageW(track, TBM_SETPOS, Some(WPARAM(1)), Some(LPARAM(255)));
 
                 apply_window_attributes(hwnd);
                 LRESULT(0)
@@ -197,7 +194,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 // The trackbar reports here; lparam is its HWND.
                 let track = HWND(lparam.0 as _);
                 if !track.is_invalid() {
-                    let pos = SendMessageW(track, TBM_GETPOS,None,None).0 as i32;
+                    let pos = SendMessageW(track, TBM_GETPOS, None, None).0 as i32;
                     if let Some(state) = state_of(hwnd) {
                         state.alpha = pos;
                     }
@@ -287,11 +284,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 ];
                 for (i, line) in lines.iter().enumerate() {
                     let wide = to_wide(line);
-                    _ = TextOutW(
-                        hdc,
-                        30,
-                        190 + i as i32 * 18,&wide[..wide.len() - 1],
-                    );
+                    _ = TextOutW(hdc, 30, 190 + i as i32 * 18, &wide[..wide.len() - 1]);
                 }
 
                 _ = EndPaint(hwnd, &ps);

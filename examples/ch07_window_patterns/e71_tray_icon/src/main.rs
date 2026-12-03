@@ -32,12 +32,8 @@
 //! Run: `cargo run -p e71_tray_icon`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Shell::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Shell::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Our private callback message (WM_APP range = reserved for the app).
@@ -87,7 +83,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -160,7 +157,12 @@ unsafe fn shell_notify(
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -241,7 +243,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         // Quirk part 2: the WM_NULL lets the menu finish
                         // its bookkeeping so the outside-click dismissal
                         // works even though focus instantly moves on.
-                        _ = PostMessageW(Some(hwnd), WM_NULL,WPARAM(0),LPARAM(0));
+                        _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
 
                         match picked as usize {
                             IDM_BALLOON => {
@@ -295,7 +297,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 );
                 let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,&mut wide[..wide_len],
+                    hdc,
+                    &mut wide[..wide_len],
                     &mut rc,
                     DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                 );

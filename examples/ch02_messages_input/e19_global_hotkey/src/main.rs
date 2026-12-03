@@ -16,14 +16,9 @@
 //! Run: `cargo run -p e19_global_hotkey`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::Diagnostics::Debug::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::SystemInformation::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::Diagnostics::Debug::*,
+    Win32::System::LibraryLoader::*, Win32::System::SystemInformation::*,
+    Win32::UI::Input::KeyboardAndMouse::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const HOTKEY_BRING_UP: i32 = 1; // our id; comes back in wparam of WM_HOTKEY
@@ -56,7 +51,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // MOD_CONTROL | MOD_ALT | MOD_NOREPEAT — MOD_* are i32.
         // 'H' as u32 — for letters/digits the VK code equals the ASCII
@@ -89,7 +85,12 @@ fn main() {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_HOTKEY => {

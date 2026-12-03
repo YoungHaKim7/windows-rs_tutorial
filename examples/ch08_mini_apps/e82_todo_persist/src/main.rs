@@ -24,13 +24,9 @@
 
 use std::path::PathBuf;
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::Dialogs::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::Dialogs::*, Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_ENTRY: i32 = 1001;
@@ -66,7 +62,8 @@ fn main() {
             key: 'S' as u16,
             cmd: IDM_SAVE as u16,
         }];
-        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32).expect("CreateAcceleratorTableW failed");
+        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32)
+            .expect("CreateAcceleratorTableW failed");
         debug_assert!(!haccel.is_invalid());
 
         let wc = WNDCLASSW {
@@ -100,7 +97,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -183,12 +181,7 @@ unsafe fn rebuild_recent_menu(state: &mut State) {
             _ = RemoveMenu(menu, (IDM_RECENT_BASE + i) as u32, MF_BYCOMMAND);
         }
         if state.recent.is_empty() {
-            _ = AppendMenuW(
-                menu,
-                MF_STRING | MF_GRAYED,
-                0,
-                w!("(none yet)"),
-            );
+            _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, w!("(none yet)"));
         } else {
             for (i, path) in state.recent.iter().take(3).enumerate() {
                 let name = path
@@ -221,7 +214,7 @@ unsafe fn refill_list(hwnd: HWND) {
     unsafe {
         let Some(state) = state_of(hwnd) else { return };
         let list = GetDlgItem(Some(hwnd), IDC_LIST).unwrap();
-        SendMessageW(list, LB_RESETCONTENT,None,None);
+        SendMessageW(list, LB_RESETCONTENT, None, None);
         for (text, done) in state.items.iter() {
             let label = if *done {
                 format!("[x] {text}")
@@ -229,7 +222,12 @@ unsafe fn refill_list(hwnd: HWND) {
                 format!("[ ] {text}")
             };
             let wide = to_wide(&label);
-            SendMessageW(list, LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
+            SendMessageW(
+                list,
+                LB_ADDSTRING,
+                None,
+                Some(LPARAM(wide.as_ptr() as isize)),
+            );
         }
         let done = state.items.iter().filter(|(_, d)| *d).count();
         let name = state
@@ -333,7 +331,12 @@ unsafe fn open_into(hwnd: HWND, path: PathBuf) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -355,14 +358,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 _ = AppendMenuW(file_menu, MF_SEPARATOR, 0, w!(""));
 
                 let recent_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
-                _ = AppendMenuW(
-                    file_menu,
-                    MF_POPUP,recent_menu.0 as usize,
-                    w!("Recent"),
-                );
+                _ = AppendMenuW(file_menu, MF_POPUP, recent_menu.0 as usize, w!("Recent"));
                 _ = AppendMenuW(file_menu, MF_SEPARATOR, 0, w!(""));
                 _ = AppendMenuW(file_menu, MF_STRING, IDM_EXIT, w!("E&xit"));
-                _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
+                _ = AppendMenuW(bar, MF_POPUP, file_menu.0 as usize, w!("&File"));
                 _ = SetMenu(hwnd, Some(bar));
 
                 if let Some(state) = state_of(hwnd) {
@@ -383,7 +382,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_ENTRY as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
                 let add = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
@@ -397,7 +397,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_ADD as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
                 let list = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
                     w!("LISTBOX"),
@@ -411,7 +412,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_LIST as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 // Startup load: the default todo.txt next to the exe
                 // (missing file = empty list, no drama).
@@ -477,7 +479,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     IDM_EXIT => {
                         // Same road as [X]: through WM_CLOSE, so the save
                         // below cannot be bypassed.
-                        _ = PostMessageW(Some(hwnd), WM_CLOSE,WPARAM(0),LPARAM(0));
+                        _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
                         LRESULT(0)
                     }
 
@@ -496,11 +498,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 
                     _ if id == IDC_ADD as usize && notification == BN_CLICKED => {
                         let entry = GetDlgItem(Some(hwnd), IDC_ENTRY).unwrap();
-                        let len = SendMessageW(entry, WM_GETTEXTLENGTH,None,None).0 as usize;
+                        let len = SendMessageW(entry, WM_GETTEXTLENGTH, None, None).0 as usize;
                         let mut buf = vec![0u16; len + 1];
                         SendMessageW(
                             entry,
-                            WM_GETTEXT,Some(WPARAM(buf.len())),Some(LPARAM(buf.as_mut_ptr() as isize)),
+                            WM_GETTEXT,
+                            Some(WPARAM(buf.len())),
+                            Some(LPARAM(buf.as_mut_ptr() as isize)),
                         );
                         _ = SetWindowTextW(entry, w!(""));
                         let text = wide_to_string(&buf).trim().to_string();
@@ -517,7 +521,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     // Double-click toggles done (e81).
                     _ if id == IDC_LIST as usize && notification == LBN_DBLCLK => {
                         let list = GetDlgItem(Some(hwnd), IDC_LIST).unwrap();
-                        let sel = SendMessageW(list, LB_GETCURSEL,None,None).0 as i32;
+                        let sel = SendMessageW(list, LB_GETCURSEL, None, None).0 as i32;
                         if sel >= 0 {
                             if let Some(state) = state_of(hwnd)
                                 && (sel as usize) < state.items.len()

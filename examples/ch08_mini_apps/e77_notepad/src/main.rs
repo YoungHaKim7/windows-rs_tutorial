@@ -21,13 +21,9 @@
 //! Run: `cargo run -p e77_notepad`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::Dialogs::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::Dialogs::*, Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_EDIT: i32 = 1001;
@@ -78,7 +74,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -161,11 +158,13 @@ unsafe fn pick_path(owner: HWND, save: bool) -> Option<String> {
 /// tutorial, and the simple one is honest about being O(n) once per save).
 unsafe fn get_edit_text(edit: HWND) -> String {
     unsafe {
-        let len = SendMessageW(edit, WM_GETTEXTLENGTH,None,None).0 as usize;
+        let len = SendMessageW(edit, WM_GETTEXTLENGTH, None, None).0 as usize;
         let mut buf = vec![0u16; len + 1];
         SendMessageW(
             edit,
-            WM_GETTEXT,Some(WPARAM(buf.len())),Some(LPARAM(buf.as_mut_ptr() as isize)),
+            WM_GETTEXT,
+            Some(WPARAM(buf.len())),
+            Some(LPARAM(buf.as_mut_ptr() as isize)),
         );
         wide_to_string(&buf)
     }
@@ -226,7 +225,12 @@ unsafe fn confirm_discard(hwnd: HWND) -> bool {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -249,16 +253,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 _ = AppendMenuW(file_menu, MF_STRING, IDM_SAVE_AS, w!("Save &As..."));
                 _ = AppendMenuW(file_menu, MF_SEPARATOR, 0, w!(""));
                 _ = AppendMenuW(file_menu, MF_STRING, IDM_EXIT, w!("E&xit"));
-                _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
+                _ = AppendMenuW(bar, MF_POPUP, file_menu.0 as usize, w!("&File"));
 
                 let help_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
-                _ = AppendMenuW(
-                    help_menu,
-                    MF_STRING,
-                    IDM_ABOUT,
-                    w!("&About Notepad..."),
-                );
-                _ = AppendMenuW(bar, MF_POPUP,help_menu.0 as usize, w!("&Help"));
+                _ = AppendMenuW(help_menu, MF_STRING, IDM_ABOUT, w!("&About Notepad..."));
+                _ = AppendMenuW(bar, MF_POPUP, help_menu.0 as usize, w!("&Help"));
                 _ = SetMenu(hwnd, Some(bar));
 
                 // The whole "document": one EDIT. ES_WANTRETURN not needed
@@ -268,7 +267,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!(""),
-                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_VSCROLL.0 | WS_HSCROLL.0 | ES_MULTILINE as u32 | ES_AUTOVSCROLL as u32 | ES_AUTOHSCROLL as u32),
+                    WINDOW_STYLE(
+                        WS_CHILD.0
+                            | WS_VISIBLE.0
+                            | WS_VSCROLL.0
+                            | WS_HSCROLL.0
+                            | ES_MULTILINE as u32
+                            | ES_AUTOVSCROLL as u32
+                            | ES_AUTOHSCROLL as u32,
+                    ),
                     0,
                     0,
                     0,
@@ -277,7 +284,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_EDIT as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 let mut rc = RECT::default();
                 _ = GetClientRect(hwnd, &mut rc);
@@ -388,7 +396,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     IDM_EXIT => {
                         // Route through WM_CLOSE so the [X] box and the
                         // menu share the one confirm gate below.
-                        _ = PostMessageW(Some(hwnd), WM_CLOSE,WPARAM(0),LPARAM(0));
+                        _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
                         LRESULT(0)
                     }
 

@@ -19,11 +19,8 @@
 //! Run: `cargo run -p e78_calculator_basic`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_DISPLAY: i32 = 100;
@@ -122,7 +119,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -208,7 +206,12 @@ unsafe fn layout(hwnd: HWND) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -236,7 +239,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_DISPLAY as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 // Keys from the table — same loop later re-lays them out.
                 for row in KEYS.iter() {
@@ -255,7 +259,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                             Some(HMENU(id as _)),
                             Some(instance.into()),
                             None,
-                        ).expect("CreateWindowExW failed");
+                        )
+                        .expect("CreateWindowExW failed");
                     }
                 }
                 let clear = CreateWindowExW(
@@ -271,7 +276,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_CLEAR as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 layout(hwnd);
                 LRESULT(0)

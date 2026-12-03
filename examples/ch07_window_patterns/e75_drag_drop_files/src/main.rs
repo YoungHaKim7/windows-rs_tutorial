@@ -32,12 +32,8 @@
 //! Run: `cargo run -p e75_drag_drop_files`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Shell::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Shell::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Paint at most this many paths, then a "+N more" line.
@@ -78,7 +74,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -99,15 +96,19 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -183,7 +184,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     let mut area = rc;
                     let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,&mut wide[..wide_len],
+                        hdc,
+                        &mut wide[..wide_len],
                         &mut area,
                         DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                     );
@@ -194,21 +196,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 
                     for (i, path) in state.paths.iter().take(MAX_SHOWN).enumerate() {
                         let wide = to_wide(path);
-                        _ = TextOutW(
-                            hdc,
-                            28,
-                            40 + i as i32 * 20,&wide[..wide.len() - 1],
-                        );
+                        _ = TextOutW(hdc, 28, 40 + i as i32 * 20, &wide[..wide.len() - 1]);
                     }
                     if state.paths.len() > MAX_SHOWN {
                         let more =
                             to_wide(&format!("... and {} more", state.paths.len() - MAX_SHOWN));
                         _ = SetTextColor(hdc, rgb(0x80, 0x80, 0x80));
-                        _ = TextOutW(
-                            hdc,
-                            28,
-                            40 + MAX_SHOWN as i32 * 20,&more[..more.len() - 1],
-                        );
+                        _ = TextOutW(hdc, 28, 40 + MAX_SHOWN as i32 * 20, &more[..more.len() - 1]);
                     }
                 }
 

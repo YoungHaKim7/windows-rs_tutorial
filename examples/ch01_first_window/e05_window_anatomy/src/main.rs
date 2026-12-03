@@ -13,11 +13,8 @@
 //! Run: `cargo run -p e05_window_anatomy`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Convert a Rust &str into a null-terminated UTF-16 buffer — the shape
@@ -129,7 +126,8 @@ fn main() {
             // Extra data delivered to WM_CREATE. We don't need any; the
             // GWLP_USERDATA pattern in e65 is the modern alternative.
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // ============================================================
         // Showing the window — the WS_VISIBLE shortcut, spelled out
@@ -150,7 +148,12 @@ fn main() {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_PAINT => {
@@ -176,11 +179,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     r.top += 20 + i as i32 * 28;
                     let mut wide = to_wide(line); // must outlive the DrawTextW call
                     let wide_len = wide.len() - 1; // drop the NUL from the length
-                    DrawTextW(
-                        hdc,&mut wide[..wide_len],
-                        &mut r,
-                        DT_LEFT | DT_SINGLELINE,
-                    );
+                    DrawTextW(hdc, &mut wide[..wide_len], &mut r, DT_LEFT | DT_SINGLELINE);
                 }
 
                 _ = EndPaint(hwnd, &ps);

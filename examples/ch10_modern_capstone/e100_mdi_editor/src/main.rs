@@ -37,11 +37,8 @@
 //! Run: `cargo run -p e100_mdi_editor`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 // ---- ids -------------------------------------------------------------------
@@ -106,23 +103,13 @@ fn main() {
         // list (ids IDM_FIRSTCHILD + n) — position matters, we fish it out
         // by index in WM_CREATE.
         let window_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
-        _ = AppendMenuW(
-            window_menu,
-            MF_STRING,
-            IDM_TILE,
-            w!("Tile &Vertical"),
-        );
+        _ = AppendMenuW(window_menu, MF_STRING, IDM_TILE, w!("Tile &Vertical"));
         _ = AppendMenuW(window_menu, MF_STRING, IDM_CASCADE, w!("&Cascade"));
         _ = AppendMenuW(window_menu, MF_SEPARATOR, 0, w!(""));
-        _ = AppendMenuW(
-            window_menu,
-            MF_STRING,
-            IDM_CLOSEALL,
-            w!("C&lose All"),
-        );
+        _ = AppendMenuW(window_menu, MF_STRING, IDM_CLOSEALL, w!("C&lose All"));
 
-        _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
-        _ = AppendMenuW(bar, MF_POPUP,window_menu.0 as usize, w!("&Window"));
+        _ = AppendMenuW(bar, MF_POPUP, file_menu.0 as usize, w!("&File"));
+        _ = AppendMenuW(bar, MF_POPUP, window_menu.0 as usize, w!("&Window"));
 
         // ---- Frame window, state via lpparam (the e65 pattern) ------------
         let state = Box::into_raw(Box::<State>::default());
@@ -139,7 +126,8 @@ fn main() {
             Some(bar),
             Some(instance.into()),
             Some(state as *const _), // rides into WM_NCCREATE
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state)); // creation failed: reclaim (e65)
         }
@@ -208,7 +196,8 @@ unsafe extern "system" fn frame_wndproc(
                     Some(HMENU(IDC_MDICLIENT as _)),
                     Some((*cs).hInstance),
                     Some(&ccs as *const CLIENTCREATESTRUCT as *const _),
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
                 state.hwnd_client = client;
 
                 DefWindowProcW(hwnd, message, wparam, lparam)
@@ -231,7 +220,9 @@ unsafe extern "system" fn frame_wndproc(
                             // PCWSTR borrowed from the HSTRING above (kept
                             // alive by the local until SendMessageW returns).
                             szTitle: PCWSTR::from_raw(title.as_ptr()),
-                            hOwner: GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed").into() as HANDLE,
+                            hOwner: GetModuleHandleW(PCWSTR::null())
+                                .expect("GetModuleHandleW failed")
+                                .into() as HANDLE,
                             x: CW_USEDEFAULT,
                             y: CW_USEDEFAULT,
                             cx: CW_USEDEFAULT,
@@ -241,19 +232,23 @@ unsafe extern "system" fn frame_wndproc(
                         };
                         _ = SendMessageW(
                             state.hwnd_client,
-                            WM_MDICREATE,None,Some(LPARAM(&mdics as *const MDICREATESTRUCTW as isize)),
+                            WM_MDICREATE,
+                            None,
+                            Some(LPARAM(&mdics as *const MDICREATESTRUCTW as isize)),
                         );
                         LRESULT(0)
                     }
                     IDM_TILE => {
                         _ = SendMessageW(
                             state.hwnd_client,
-                            WM_MDITILE,Some(WPARAM(MDITILE_VERTICAL.0 as usize)),None,
+                            WM_MDITILE,
+                            Some(WPARAM(MDITILE_VERTICAL.0 as usize)),
+                            None,
                         );
                         LRESULT(0)
                     }
                     IDM_CASCADE => {
-                        _ = SendMessageW(state.hwnd_client, WM_MDICASCADE,None,None);
+                        _ = SendMessageW(state.hwnd_client, WM_MDICASCADE, None, None);
                         LRESULT(0)
                     }
                     IDM_CLOSEALL => {
@@ -264,14 +259,16 @@ unsafe extern "system" fn frame_wndproc(
                         // classic Petzold idiom.)
                         loop {
                             let active =
-                                SendMessageW(state.hwnd_client, WM_MDIGETACTIVE,None,None)
+                                SendMessageW(state.hwnd_client, WM_MDIGETACTIVE, None, None)
                                     as HWND;
                             if active.is_invalid() {
                                 break;
                             }
                             _ = SendMessageW(
                                 state.hwnd_client,
-                                WM_MDIDESTROY,Some(WPARAM(active.0 as usize)),None,
+                                WM_MDIDESTROY,
+                                Some(WPARAM(active.0 as usize)),
+                                None,
                             );
                         }
                         LRESULT(0)
@@ -347,7 +344,15 @@ unsafe extern "system" fn doc_wndproc(
                     WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!(""),
-                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_VSCROLL.0 | WS_HSCROLL.0 | ES_MULTILINE as u32 | ES_AUTOVSCROLL as u32 | ES_AUTOHSCROLL as u32),
+                    WINDOW_STYLE(
+                        WS_CHILD.0
+                            | WS_VISIBLE.0
+                            | WS_VSCROLL.0
+                            | WS_HSCROLL.0
+                            | ES_MULTILINE as u32
+                            | ES_AUTOVSCROLL as u32
+                            | ES_AUTOHSCROLL as u32,
+                    ),
                     0,
                     0,
                     0,
@@ -356,7 +361,8 @@ unsafe extern "system" fn doc_wndproc(
                     Some(HMENU(IDC_DOC_EDIT as _)),
                     Some((*cs).hInstance),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
                 DefMDIChildProcW(hwnd, message, wparam, lparam)
             }
 

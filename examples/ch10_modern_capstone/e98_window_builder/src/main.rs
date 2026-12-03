@@ -33,11 +33,8 @@
 //! Run: `cargo run -p e98_window_builder`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// The message handler: return `Some(result)` if you handled the message,
@@ -119,7 +116,8 @@ impl WindowBuilder {
                 None,
                 Some(instance.into()),
                 None,
-            ).expect("CreateWindowExW failed");
+            )
+            .expect("CreateWindowExW failed");
 
             // The one trick that makes the whole design work: heap-allocate
             // the handler behind a THIN pointer. `Box<Handler>` is itself
@@ -198,7 +196,8 @@ fn main() {
                         _ = SetBkMode(hdc, TRANSPARENT);
                         let text_len = text.len() - 1; // drop the NUL from the length
                         _ = DrawTextW(
-                            hdc,&mut text[..text_len],
+                            hdc,
+                            &mut text[..text_len],
                             &mut rect,
                             DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                         );

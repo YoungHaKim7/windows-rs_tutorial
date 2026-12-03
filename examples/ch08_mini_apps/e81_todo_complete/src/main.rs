@@ -22,13 +22,9 @@
 //! Run: `cargo run -p e81_todo_complete`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_ENTRY: usize = 1001;
@@ -103,7 +99,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -140,7 +137,7 @@ unsafe fn refill_list(hwnd: HWND) {
         let Some(state) = state_of(hwnd) else { return };
         let list = GetDlgItem(Some(hwnd), IDC_LIST as i32).unwrap();
 
-        SendMessageW(list, LB_RESETCONTENT,None,None);
+        SendMessageW(list, LB_RESETCONTENT, None, None);
         state.shown.clear();
 
         let filter = state.filter.unwrap_or(Filter::All);
@@ -158,7 +155,12 @@ unsafe fn refill_list(hwnd: HWND) {
                     format!("[ ] {text}")
                 };
                 let wide = to_wide(&label);
-                SendMessageW(list, LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
+                SendMessageW(
+                    list,
+                    LB_ADDSTRING,
+                    None,
+                    Some(LPARAM(wide.as_ptr() as isize)),
+                );
                 state.shown.push(i); // row r shows items[shown[r]]
             }
         }
@@ -177,7 +179,12 @@ unsafe fn update_status(hwnd: HWND) {
         let status = GetDlgItem(Some(hwnd), IDC_STATUS as i32).unwrap();
         if !status.is_invalid() {
             let wide = to_wide(&format!("{done} done / {total} total"));
-            SendMessageW(status, SB_SETTEXTW,None,Some(LPARAM(wide.as_ptr() as isize)));
+            SendMessageW(
+                status,
+                SB_SETTEXTW,
+                None,
+                Some(LPARAM(wide.as_ptr() as isize)),
+            );
         }
     }
 }
@@ -200,7 +207,12 @@ unsafe fn layout(hwnd: HWND) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -216,26 +228,22 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 // Menus: View (radio-style filters) + File (Clear done).
                 let bar = CreateMenu().expect("CreateMenu failed");
                 let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
-                _ = AppendMenuW(
-                    file_menu,
-                    MF_STRING,
-                    IDM_CLEAR_DONE,
-                    w!("Clear &done"),
-                );
-                _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
+                _ = AppendMenuW(file_menu, MF_STRING, IDM_CLEAR_DONE, w!("Clear &done"));
+                _ = AppendMenuW(bar, MF_POPUP, file_menu.0 as usize, w!("&File"));
 
                 let view_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
                 _ = AppendMenuW(view_menu, MF_STRING, IDM_ALL, w!("&All"));
                 _ = AppendMenuW(view_menu, MF_STRING, IDM_OPEN, w!("Only &open"));
                 _ = AppendMenuW(view_menu, MF_STRING, IDM_DONE, w!("Only &done"));
-                _ = AppendMenuW(bar, MF_POPUP,view_menu.0 as usize, w!("&View"));
+                _ = AppendMenuW(bar, MF_POPUP, view_menu.0 as usize, w!("&View"));
                 _ = SetMenu(hwnd, Some(bar));
                 // Radio-dot the default filter — the menu IS view state.
                 _ = CheckMenuRadioItem(
                     view_menu,
                     IDM_ALL as u32,
                     IDM_DONE as u32,
-                    IDM_ALL as u32,MF_BYCOMMAND.0,
+                    IDM_ALL as u32,
+                    MF_BYCOMMAND.0,
                 );
 
                 let entry = CreateWindowExW(
@@ -251,7 +259,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_ENTRY as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
                 let add = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
@@ -265,7 +274,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_ADD as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
                 let list = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
                     w!("LISTBOX"),
@@ -279,7 +289,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_LIST as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 // STATUSCLASSNAMEW = "msctls_statusbar32" (e53).
                 let status = CreateWindowExW(
@@ -295,7 +306,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_STATUS as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 layout(hwnd);
                 refill_list(hwnd);
@@ -315,11 +327,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 match id {
                     IDC_ADD if notification == BN_CLICKED => {
                         let entry = GetDlgItem(Some(hwnd), IDC_ENTRY as i32).unwrap();
-                        let len = SendMessageW(entry, WM_GETTEXTLENGTH,None,None).0 as usize;
+                        let len = SendMessageW(entry, WM_GETTEXTLENGTH, None, None).0 as usize;
                         let mut buf = vec![0u16; len + 1];
                         SendMessageW(
                             entry,
-                            WM_GETTEXT,Some(WPARAM(buf.len())),Some(LPARAM(buf.as_mut_ptr() as isize)),
+                            WM_GETTEXT,
+                            Some(WPARAM(buf.len())),
+                            Some(LPARAM(buf.as_mut_ptr() as isize)),
                         );
                         _ = SetWindowTextW(entry, w!(""));
                         let text = wide_to_string(&buf).trim().to_string();
@@ -336,7 +350,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     // Double-click = toggle. LBN_DBLCLK needs LBS_NOTIFY.
                     IDC_LIST if notification == LBN_DBLCLK => {
                         let list = GetDlgItem(Some(hwnd), IDC_LIST as i32).unwrap();
-                        let sel = SendMessageW(list, LB_GETCURSEL,None,None).0 as i32;
+                        let sel = SendMessageW(list, LB_GETCURSEL, None, None).0 as i32;
                         if sel >= 0 {
                             if let Some(state) = state_of(hwnd)
                                 && let Some(&actual) = state.shown.get(sel as usize)
@@ -366,7 +380,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                             view_menu,
                             IDM_ALL as u32,
                             IDM_DONE as u32,
-                            id as u32,MF_BYCOMMAND.0,
+                            id as u32,
+                            MF_BYCOMMAND.0,
                         );
                         refill_list(hwnd);
                         LRESULT(0)

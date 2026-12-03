@@ -26,14 +26,9 @@
 //! Run: `cargo run -p e87_text_viewer`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::Controls::Dialogs::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::Dialogs::*, Win32::UI::Controls::*, Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDM_OPEN: usize = 4001;
@@ -88,7 +83,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -340,8 +336,7 @@ unsafe extern "system" fn find_dlgproc(
                         // jump. The owner is GetParent(hdlg).
                         let owner = GetParent(hdlg).unwrap();
                         let mut buf = [0u16; 128];
-                        let got =
-                            GetDlgItemTextW(hdlg, IDC_FIND_EDIT,&mut buf);
+                        let got = GetDlgItemTextW(hdlg, IDC_FIND_EDIT, &mut buf);
                         let query = wide_to_string(&buf[..got as usize]);
                         if let Some(state) = state_of(owner) {
                             state.query = query;
@@ -375,7 +370,12 @@ unsafe extern "system" fn find_dlgproc(
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -390,15 +390,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 _ = AppendMenuW(file_menu, MF_STRING, IDM_OPEN, w!("&Open..."));
                 _ = AppendMenuW(file_menu, MF_SEPARATOR, 0, w!(""));
                 _ = AppendMenuW(file_menu, MF_STRING, IDM_EXIT, w!("E&xit"));
-                _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
+                _ = AppendMenuW(bar, MF_POPUP, file_menu.0 as usize, w!("&File"));
                 let search_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
-                _ = AppendMenuW(
-                    search_menu,
-                    MF_STRING,
-                    IDM_FIND,
-                    w!("&Find...\tF3-ready"),
-                );
-                _ = AppendMenuW(bar, MF_POPUP,search_menu.0 as usize, w!("&Search"));
+                _ = AppendMenuW(search_menu, MF_STRING, IDM_FIND, w!("&Find...\tF3-ready"));
+                _ = AppendMenuW(bar, MF_POPUP, search_menu.0 as usize, w!("&Search"));
                 _ = SetMenu(hwnd, Some(bar));
 
                 // Opening words so the viewer is never blank.
@@ -458,7 +453,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 let delta = ((wparam.0 >> 16) & 0xffff) as u16 as i16;
                 let code = if delta < 0 { SB_LINEDOWN } else { SB_LINEUP };
                 for _ in 0..3 {
-                    _ = SendMessageW(hwnd, WM_VSCROLL,Some(WPARAM(code)),None);
+                    _ = SendMessageW(hwnd, WM_VSCROLL, Some(WPARAM(code)), None);
                 }
                 LRESULT(0)
             }
@@ -539,12 +534,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         if !already_open {
                             let template = build_find_template();
                             let hdlg = CreateDialogIndirectParamW(
-                                Some(GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed").into()),
+                                Some(
+                                    GetModuleHandleW(PCWSTR::null())
+                                        .expect("GetModuleHandleW failed")
+                                        .into(),
+                                ),
                                 template.as_lpcdlgtemplate(),
                                 Some(hwnd),
                                 Some(find_dlgproc),
                                 0,
-                            ).expect("CreateDialogIndirectParamW failed");
+                            )
+                            .expect("CreateDialogIndirectParamW failed");
                             if let Some(state) = state_of(hwnd) {
                                 state.hwnd_find = hdlg;
                             }
@@ -613,10 +613,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                                 );
                                 let mut hit_size = SIZE::default();
                                 let hw = to_wide(hit);
-                                _ = GetTextExtentPoint32W(
-                                    hdc,&hw[..hw.len() - 1],
-                                    &mut hit_size,
-                                );
+                                _ = GetTextExtentPoint32W(hdc, &hw[..hw.len() - 1], &mut hit_size);
                                 let brush = CreateSolidBrush(COLORREF(0x00FF_FF00)); // yellow (BGR)
                                 _ = FillRect(
                                     hdc,
@@ -649,11 +646,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         };
                         _ = SetTextColor(hdc, COLORREF(0x00808080));
                         let wide = to_wide(&report);
-                        _ = TextOutW(
-                            hdc,
-                            4,
-                            rc.bottom - line_h,&wide[..wide.len() - 1],
-                        );
+                        _ = TextOutW(hdc, 4, rc.bottom - line_h, &wide[..wide.len() - 1]);
                     }
                 }
 

@@ -22,12 +22,8 @@
 //! Run: `cargo run -p e91_process_list`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::Diagnostics::ToolHelp::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::Diagnostics::ToolHelp::*,
+    Win32::System::LibraryLoader::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_LIST: i32 = 1001;
@@ -66,7 +62,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -75,7 +72,9 @@ fn main() {
             WINDOW_EX_STYLE(0),
             w!("LISTBOX"),
             w!(""),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_BORDER.0 | LBS_NOTIFY as u32 | WS_VSCROLL.0),
+            WINDOW_STYLE(
+                WS_CHILD.0 | WS_VISIBLE.0 | WS_BORDER.0 | LBS_NOTIFY as u32 | WS_VSCROLL.0,
+            ),
             20,
             20,
             420,
@@ -84,7 +83,8 @@ fn main() {
             Some(HMENU(IDC_LIST as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let refresh = CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -99,7 +99,8 @@ fn main() {
             Some(HMENU(IDC_REFRESH as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_list = list;
@@ -130,13 +131,14 @@ fn wide_array_to_string(buf: &[u16]) -> String {
 /// Take a fresh process snapshot and (re)fill the list box.
 unsafe fn refresh_list(hwnd: HWND, hwnd_list: HWND) {
     unsafe {
-        _ = SendMessageW(hwnd_list, LB_RESETCONTENT,None,None);
+        _ = SendMessageW(hwnd_list, LB_RESETCONTENT, None, None);
 
         // TH32CS_SNAPPROCESS: "include the process list". 0 = all processes
         // (a pid here would snapshot just that one). On failure this returns
         // INVALID_HANDLE_VALUE (-1), NOT a null handle — a trap for anyone
         // testing .is_null().
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).expect("CreateToolhelp32Snapshot failed");
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+            .expect("CreateToolhelp32Snapshot failed");
         if snap == INVALID_HANDLE_VALUE {
             _ = SetWindowTextW(hwnd, w!("e91 · CreateToolhelp32Snapshot failed"));
             return;
@@ -155,7 +157,12 @@ unsafe fn refresh_list(hwnd: HWND, hwnd_list: HWND) {
                 let name = wide_array_to_string(&entry.szExeFile);
                 let line = format!("{:6}  {}", entry.th32ProcessID, name);
                 let wide = to_wide(&line);
-                _ = SendMessageW(hwnd_list, LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
+                _ = SendMessageW(
+                    hwnd_list,
+                    LB_ADDSTRING,
+                    None,
+                    Some(LPARAM(wide.as_ptr() as isize)),
+                );
                 count += 1;
 
                 if !Process32NextW(snap, &mut entry).is_ok() {
@@ -179,7 +186,12 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);

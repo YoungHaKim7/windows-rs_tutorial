@@ -22,12 +22,8 @@
 //! Run: `cargo run -p e59_open_file_dialog`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::Dialogs::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::Dialogs::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Main-window button that opens the picker.
@@ -61,7 +57,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let open = CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -76,7 +73,8 @@ fn main() {
             Some(HMENU(IDC_OPEN as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -147,7 +145,12 @@ unsafe fn pick_file(owner: HWND) -> Option<String> {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_COMMAND => {

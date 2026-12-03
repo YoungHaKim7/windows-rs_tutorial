@@ -25,12 +25,8 @@
 //! Run: `cargo run -p e40_owner_draw_menu`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// The palette: (menu id, label, red, green, blue). itemID indexes this.
@@ -75,7 +71,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -93,7 +90,7 @@ fn main() {
             _ = AppendMenuW(palette_menu, MF_OWNERDRAW, id, w!(""));
             let _ = label; // label is used in the draw callback below
         }
-        _ = AppendMenuW(bar, MF_POPUP,palette_menu.0 as usize, w!("&Palette"));
+        _ = AppendMenuW(bar, MF_POPUP, palette_menu.0 as usize, w!("&Palette"));
         _ = SetMenu(hwnd, Some(bar));
 
         let mut message = MSG::default();
@@ -114,15 +111,19 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -196,7 +197,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     _ = TextOutW(
                         dis.hDC,
                         dis.rcItem.left + 46,
-                        dis.rcItem.top + 5,&wide[..wide.len() - 1],
+                        dis.rcItem.top + 5,
+                        &wide[..wide.len() - 1],
                     );
                     LRESULT(1) // TRUE: handled
                 } else {

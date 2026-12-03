@@ -30,12 +30,8 @@
 //! Run: `cargo run -p e68_subclassing`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Shell::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Shell::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Control id of the subclassed hex edit.
@@ -81,7 +77,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -94,7 +91,9 @@ fn main() {
             WINDOW_EX_STYLE(0),
             w!("EDIT"),
             w!("123"),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_BORDER.0 | ES_AUTOHSCROLL as u32 | ES_NUMBER as u32),
+            WINDOW_STYLE(
+                WS_CHILD.0 | WS_VISIBLE.0 | WS_BORDER.0 | ES_AUTOHSCROLL as u32 | ES_NUMBER as u32,
+            ),
             20,
             60,
             500,
@@ -103,7 +102,8 @@ fn main() {
             Some(HMENU(1001usize as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // ---- Edit #2: the subclassed way ----------------------------------
         // A perfectly ordinary edit. The hex filter is NOT a style — it is
@@ -122,7 +122,8 @@ fn main() {
             Some(HMENU(IDC_HEX as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Install the subclass. uidsubclass is our id, dwrefdata (here 0) is
         // a free context value delivered to every subclass call — the
@@ -153,8 +154,7 @@ fn to_wide(value: &str) -> Vec<u16> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 /// The subclass procedure — a wndproc with two extra trailing parameters.
@@ -199,7 +199,12 @@ unsafe extern "system" fn hex_edit_proc(
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);

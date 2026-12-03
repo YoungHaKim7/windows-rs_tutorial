@@ -25,12 +25,8 @@
 //! Run: `cargo run -p e85_minesweeper`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::SystemInformation::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const COLS: i32 = 9;
@@ -198,7 +194,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -219,8 +216,7 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -248,7 +244,12 @@ unsafe fn face_text(phase: Phase) -> &'static str {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -277,7 +278,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_RESTART as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 // 1 Hz clock while playing.
                 _ = SetTimer(Some(hwnd), TIMER_ID, 1000, None);
@@ -389,11 +391,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     let counter = to_wide(&format!("{:03}", (MINES - state.flags).max(-99)));
                     _ = TextOutW(hdc, 12, 16, &counter[..counter.len() - 1]);
                     let clock = to_wide(&format!("{:03}", state.seconds.min(999)));
-                    _ = TextOutW(
-                        hdc,
-                        COLS * CELL + 16 - 56,
-                        16,&clock[..clock.len() - 1],
-                    );
+                    _ = TextOutW(hdc, COLS * CELL + 16 - 56, 16, &clock[..clock.len() - 1]);
                 }
 
                 // ---- The board ---------------------------------------
@@ -452,7 +450,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                                 let mut r = cell_rect;
                                 let wide_len = wide.len() - 1; // drop the NUL from the length
                                 _ = DrawTextW(
-                                    hdc,&mut wide[..wide_len],
+                                    hdc,
+                                    &mut wide[..wide_len],
                                     &mut r,
                                     DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                                 );

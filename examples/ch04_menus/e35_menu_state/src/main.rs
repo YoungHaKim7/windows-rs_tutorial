@@ -23,11 +23,8 @@
 //! Run: `cargo run -p e35_menu_state`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 // Menu item ids (MF_BYCOMMAND identifies items by these).
@@ -78,7 +75,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // ---- Menu ------------------------------------------------------
         let bar = CreateMenu().expect("CreateMenu failed");
@@ -112,11 +110,7 @@ fn main() {
             ID_MEDIUM as u32, // the one that gets the ●
             MF_BYCOMMAND,
         );
-        _ = EnableMenuItem(
-            format,
-            ID_UNDERLINE as u32,
-            MF_BYCOMMAND | MF_GRAYED,
-        );
+        _ = EnableMenuItem(format, ID_UNDERLINE as u32, MF_BYCOMMAND | MF_GRAYED);
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -136,15 +130,19 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -183,7 +181,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                             state.format_menu,
                             ID_SMALL as u32,
                             ID_LARGE as u32,
-                            id as u32,MF_BYCOMMAND.0,
+                            id as u32,
+                            MF_BYCOMMAND.0,
                         );
                     }
                     ID_ALLOW_UL => {
@@ -227,14 +226,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     state.font_h,
                     0,
                     0,
-                    0,if state.bold { FW_BOLD.0 } else { FW_NORMAL.0 },
+                    0,
+                    if state.bold { FW_BOLD.0 } else { FW_NORMAL.0 },
                     state.italic as u32,    // BOOL-ish: 1 = italic
                     state.underline as u32, // 1 = underline
                     0,                      // strikeout
                     DEFAULT_CHARSET,
                     OUT_DEFAULT_PRECIS,
                     CLIP_DEFAULT_PRECIS,
-                    CLEARTYPE_QUALITY,(DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
+                    CLEARTYPE_QUALITY,
+                    (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
                     w!("Segoe UI"),
                 );
                 let old_font = SelectObject(hdc, font.into());
@@ -251,14 +252,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     18,
                     0,
                     0,
-                    0,FW_NORMAL.0,
+                    0,
+                    FW_NORMAL.0,
                     0,
                     0,
                     0,
                     DEFAULT_CHARSET,
                     OUT_DEFAULT_PRECIS,
                     CLIP_DEFAULT_PRECIS,
-                    CLEARTYPE_QUALITY,(DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
+                    CLEARTYPE_QUALITY,
+                    (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
                     w!("Segoe UI"),
                 );
                 SelectObject(hdc, small.into());

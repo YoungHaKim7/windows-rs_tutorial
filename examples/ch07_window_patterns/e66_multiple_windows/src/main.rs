@@ -30,12 +30,8 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::SystemInformation::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Global on purpose: "how many notes exist right now" is a fact about the
@@ -128,7 +124,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(main_state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         update_main_title(main);
 
         let mut message = MSG::default();
@@ -184,7 +181,8 @@ unsafe fn spawn_note(owner: HWND, instance: HINSTANCE, id: u32) {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
     }
 }
 
@@ -222,13 +220,16 @@ unsafe extern "system" fn main_wndproc(
                     Some(IDC_NEW_NOTE as *mut _), // child id
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
                 // The default control font is a bitmap relic; give the
                 // button the standard GUI font (the ch08 mini apps do
                 // this everywhere).
                 _ = SendMessageW(
                     button,
-                    WM_SETFONT,Some(WPARAM(GetStockObject(DEFAULT_GUI_FONT).0 as usize)),Some(LPARAM(1)), // redraw
+                    WM_SETFONT,
+                    Some(WPARAM(GetStockObject(DEFAULT_GUI_FONT).0 as usize)),
+                    Some(LPARAM(1)), // redraw
                 );
                 LRESULT(0)
             }
@@ -312,7 +313,8 @@ unsafe extern "system" fn note_wndproc(
                     _ = SetBkMode(hdc, TRANSPARENT);
                     let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,&mut wide[..wide_len],
+                        hdc,
+                        &mut wide[..wide_len],
                         &mut rect,
                         DT_LEFT | DT_TOP | DT_WORDBREAK,
                     );

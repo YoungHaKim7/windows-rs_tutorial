@@ -34,15 +34,9 @@
 //! Run: `cargo run -p e96_direct2d_hello`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Direct2D::*,
-    Win32::Graphics::Direct2D::Common::*,
-    Win32::Graphics::Dxgi::Common::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::Com::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Direct2D::Common::*, Win32::Graphics::Direct2D::*,
+    Win32::Graphics::Dxgi::Common::*, Win32::Graphics::Gdi::*, Win32::System::Com::*,
+    Win32::System::LibraryLoader::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 // NOTE on paths: in this crate version the feature modules are re-exported
@@ -109,7 +103,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::new(State {
             factory,
@@ -156,7 +151,12 @@ unsafe fn create_target(factory: &ID2D1Factory) -> Result<ID2D1DCRenderTarget> {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);

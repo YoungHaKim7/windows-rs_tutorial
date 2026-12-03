@@ -26,12 +26,8 @@
 //! Run: `cargo run -p e93_registry_settings`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::Security::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::Registry::*,
-    Win32::UI::WindowsAndMessaging::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::Security::*,
+    Win32::System::LibraryLoader::*, Win32::System::Registry::*, Win32::UI::WindowsAndMessaging::*,
     core::*,
 };
 
@@ -57,8 +53,8 @@ fn main() {
         let status = RegCreateKeyExW(
             HKEY_CURRENT_USER,
             SUBKEY,
-            None,                           // reserved, must be None
-            PCWSTR::null(),                 // no class string
+            None,                    // reserved, must be None
+            PCWSTR::null(),          // no class string
             REG_OPTION_NON_VOLATILE, // a normal (on-disk) key
             (KEY_READ | KEY_WRITE) as REGSAM,
             None, // default security
@@ -113,7 +109,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::new(State { hkey, restored }));
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -173,7 +170,12 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -200,11 +202,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 _ = SetBkMode(hdc, TRANSPARENT);
                 for (i, line) in lines.iter().enumerate() {
                     let wide = to_wide(line);
-                    _ = TextOutW(
-                        hdc,
-                        16,
-                        16 + i as i32 * 28,&wide[..wide.len() - 1],
-                    );
+                    _ = TextOutW(hdc, 16, 16 + i as i32 * 28, &wide[..wide.len() - 1]);
                 }
 
                 _ = EndPaint(hwnd, &ps);

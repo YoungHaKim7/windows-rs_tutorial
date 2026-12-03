@@ -30,11 +30,8 @@
 //! Run: `cargo run -p e55_modal_dialog`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Main-window button that opens the dialog.
@@ -68,7 +65,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let show = CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -83,7 +81,8 @@ fn main() {
             Some(HMENU(IDC_SHOW as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -158,7 +157,8 @@ fn build_template() -> TemplateBuilder {
         // DS_MODALFRAME = the thick modal border. DS_CENTER = open centered
         // on the owner (x/y below are then relative offsets of 0).
         // (WS_POPUP is a u32 constant in this crate — mind the cast dance.)
-        WS_POPUP | WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0 | DS_MODALFRAME as u32 | DS_CENTER as u32),
+        WS_POPUP
+            | WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0 | DS_MODALFRAME as u32 | DS_CENTER as u32),
     );
     t.dword(0); // dwExtendedStyle: none
     t.word(1); // cdit: count of DLGITEMTEMPLATEs that follow — one button
@@ -211,7 +211,12 @@ fn build_template() -> TemplateBuilder {
 // ======================================================================
 // The dialog procedure — a different beast from a wndproc.
 // ======================================================================
-unsafe extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
+unsafe extern "system" fn dlgproc(
+    hdlg: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> isize {
     unsafe {
         match message {
             // First message the dialog ever receives — the controls exist
@@ -255,7 +260,12 @@ unsafe extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lpar
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_COMMAND => {
@@ -272,7 +282,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     // 0 here) would surface as WM_INITDIALOG's lparam —
                     // that's e57's whole trick.
                     let result = DialogBoxIndirectParamW(
-                        Some(GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed").into()),
+                        Some(
+                            GetModuleHandleW(PCWSTR::null())
+                                .expect("GetModuleHandleW failed")
+                                .into(),
+                        ),
                         template.as_lpcdlgtemplate(),
                         Some(hwnd),
                         Some(dlgproc),

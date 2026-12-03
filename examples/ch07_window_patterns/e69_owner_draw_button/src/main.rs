@@ -25,12 +25,8 @@
 //! Run: `cargo run -p e69_owner_draw_button`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Control ids of the two owner-draw buttons.
@@ -75,7 +71,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -96,8 +93,7 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -139,7 +135,12 @@ unsafe fn layout_buttons(hwnd: HWND) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -169,7 +170,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         Some(HMENU(id as _)),
                         Some(instance.into()),
                         None,
-                    ).expect("CreateWindowExW failed");
+                    )
+                    .expect("CreateWindowExW failed");
                 }
                 layout_buttons(hwnd);
                 LRESULT(0)
@@ -239,7 +241,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 let mut wide = to_wide(caption);
                 let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,&mut wide[..wide_len],
+                    hdc,
+                    &mut wide[..wide_len],
                     &mut label,
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 );
@@ -297,16 +300,19 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     area.top = rc.bottom - 60;
                     let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,&mut wide[..wide_len],
+                        hdc,
+                        &mut wide[..wide_len],
                         &mut area,
                         DT_CENTER | DT_SINGLELINE,
                     );
-                    let mut hint = to_wide("hold a button down: the label shifts 1px (ODS_SELECTED)");
+                    let mut hint =
+                        to_wide("hold a button down: the label shifts 1px (ODS_SELECTED)");
                     let mut hint_area = rc;
                     hint_area.top = rc.bottom - 36;
                     let hint_len = hint.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,&mut hint[..hint_len],
+                        hdc,
+                        &mut hint[..hint_len],
                         &mut hint_area,
                         DT_CENTER | DT_SINGLELINE,
                     );

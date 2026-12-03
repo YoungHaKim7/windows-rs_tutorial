@@ -23,11 +23,8 @@
 //! Run: `cargo run -p e36_dynamic_menu`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const ID_ADD_RECENT: usize = 4001;
@@ -71,25 +68,17 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // ---- Menu: File owns the action item and the Recent submenu ----
         let bar = CreateMenu().expect("CreateMenu failed");
         let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
-        _ = AppendMenuW(
-            file_menu,
-            MF_STRING,
-            ID_ADD_RECENT,
-            w!("&Add recent item"),
-        );
+        _ = AppendMenuW(file_menu, MF_STRING, ID_ADD_RECENT, w!("&Add recent item"));
         _ = AppendMenuW(file_menu, MF_SEPARATOR, 0, w!(""));
         let recent_menu = CreatePopupMenu().expect("CreatePopupMenu failed"); // starts empty — it fills at runtime
-        _ = AppendMenuW(
-            file_menu,
-            MF_POPUP,recent_menu.0 as usize,
-            w!("&Recent"),
-        );
-        _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
+        _ = AppendMenuW(file_menu, MF_POPUP, recent_menu.0 as usize, w!("&Recent"));
+        _ = AppendMenuW(bar, MF_POPUP, file_menu.0 as usize, w!("&File"));
         _ = SetMenu(hwnd, Some(bar));
 
         let state = Box::into_raw(Box::new(State {
@@ -116,15 +105,19 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -150,12 +143,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 
                     // AppendMenuW takes the label as a wide string; HSTRING
                     // converts from our runtime-built name.
-                    _ = AppendMenuW(
-                        state.recent_menu,
-                        MF_STRING,
-                        id,
-                        &HSTRING::from(&label),
-                    );
+                    _ = AppendMenuW(state.recent_menu, MF_STRING, id, &HSTRING::from(&label));
                     state.recents.push((id, label));
 
                     // Popups refresh themselves when next opened; the bar
@@ -196,11 +184,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 _ = SetTextColor(hdc, rgb(0x40, 0x40, 0x40));
                 for (i, (_, label)) in state.recents.iter().enumerate() {
                     let wide = to_wide(label);
-                    _ = TextOutW(
-                        hdc,
-                        20,
-                        52 + i as i32 * 24,&wide[..wide.len() - 1],
-                    );
+                    _ = TextOutW(hdc, 20, 52 + i as i32 * 24, &wide[..wide.len() - 1]);
                 }
 
                 // The pick, if any, in a louder color at the bottom.

@@ -25,12 +25,8 @@
 //! Run: `cargo run -p e57_dialog_controls`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::SystemServices::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::System::SystemServices::*, Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*,
     core::*,
 };
 
@@ -84,7 +80,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -102,7 +99,8 @@ fn main() {
             Some(HMENU(IDC_SETTINGS as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -120,8 +118,7 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -132,7 +129,7 @@ unsafe fn window_text(hwnd: HWND) -> String {
     unsafe {
         let len = GetWindowTextLengthW(hwnd);
         let mut buf = vec![0u16; len as usize + 1];
-        let copied = GetWindowTextW(hwnd,&mut buf);
+        let copied = GetWindowTextW(hwnd, &mut buf);
         String::from_utf16_lossy(&buf[..copied.max(0) as usize])
     }
 }
@@ -220,7 +217,8 @@ fn build_template() -> TemplateBuilder {
     // Label: a plain STATIC. id 0xFFFF (= -1) is the convention for
     // controls nobody will ever address — statics, group frames.
     item(
-        &mut t,WS_CHILD.0 | WS_VISIBLE.0 | SS_LEFT.0,
+        &mut t,
+        WS_CHILD.0 | WS_VISIBLE.0 | SS_LEFT.0,
         0,
         [10, 14, 30, 8],
         -1,
@@ -252,7 +250,9 @@ fn build_template() -> TemplateBuilder {
     // cycle within it, and BS_AUTORADIOBUTTON auto-unchecks the sibling.
     item(
         &mut t,
-        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | WS_GROUP.0 | BS_AUTORADIOBUTTON as u32),
+        WINDOW_STYLE(
+            WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | WS_GROUP.0 | BS_AUTORADIOBUTTON as u32,
+        ),
         0,
         [10, 44, 45, 10],
         IDC_BLUE,
@@ -295,7 +295,12 @@ fn build_template() -> TemplateBuilder {
 // ======================================================================
 // The dialog procedure — prefill on init, copy back on OK.
 // ======================================================================
-unsafe extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
+unsafe extern "system" fn dlgproc(
+    hdlg: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> isize {
     unsafe {
         match message {
             // lparam IS the dwInitParam we passed to DialogBoxIndirect-
@@ -313,11 +318,7 @@ unsafe extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lpar
                 );
                 _ = CheckDlgButton(hdlg, IDC_BOLD, s.bold as u32);
                 // Radios: check exactly one.
-                _ = CheckDlgButton(
-                    hdlg,
-                    if s.blue { IDC_BLUE } else { IDC_RED },
-                    BST_CHECKED,
-                );
+                _ = CheckDlgButton(hdlg, if s.blue { IDC_BLUE } else { IDC_RED }, BST_CHECKED);
                 1
             }
             WM_COMMAND => {
@@ -353,7 +354,12 @@ unsafe extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lpar
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -372,7 +378,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     //    travels in as dwInitParam, the box gets edited in
                     //    place by the dlgproc.
                     let result = DialogBoxIndirectParamW(
-                        Some(GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed").into()),
+                        Some(
+                            GetModuleHandleW(PCWSTR::null())
+                                .expect("GetModuleHandleW failed")
+                                .into(),
+                        ),
                         build_template().as_lpcdlgtemplate(),
                         Some(hwnd),
                         Some(dlgproc),
@@ -403,14 +413,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     32,
                     0,
                     0,
-                    0,if s.bold { FW_BOLD.0 } else { FW_NORMAL.0 },
+                    0,
+                    if s.bold { FW_BOLD.0 } else { FW_NORMAL.0 },
                     0,
                     0,
                     0,
                     DEFAULT_CHARSET,
                     OUT_DEFAULT_PRECIS,
                     CLIP_DEFAULT_PRECIS,
-                    CLEARTYPE_QUALITY,(DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
+                    CLEARTYPE_QUALITY,
+                    (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
                     PCWSTR::null(),
                 );
                 let old_font = SelectObject(hdc, font.into());
@@ -431,7 +443,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 r.top += 120;
                 let greeting_len = greeting.len() - 1; // drop the NUL from the length
                 _ = DrawTextW(
-                    hdc,&mut greeting[..greeting_len],
+                    hdc,
+                    &mut greeting[..greeting_len],
                     &mut r,
                     DT_CENTER | DT_SINGLELINE,
                 );

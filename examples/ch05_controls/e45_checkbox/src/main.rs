@@ -15,12 +15,8 @@
 //! Run: `cargo run -p e45_checkbox`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::SystemInformation::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*, Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*,
     core::*,
 };
 
@@ -61,7 +57,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -84,7 +81,8 @@ fn main() {
             Some(HMENU(IDC_SHOW_CLOCK as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_check = hwnd_check;
@@ -105,7 +103,12 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -119,7 +122,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     // The control has ALREADY flipped its box (auto style).
                     // We could trust that and keep a bool — but the honest
                     // way is to ask the control, because it owns the truth:
-                    let checked = SendMessageW(state.hwnd_check, BM_GETCHECK,None,None).0 as i32;
+                    let checked = SendMessageW(state.hwnd_check, BM_GETCHECK, None, None).0 as i32;
 
                     if checked == BST_CHECKED && !state.clock_on {
                         // One timer, ticking once per second. WM_TIMER is a

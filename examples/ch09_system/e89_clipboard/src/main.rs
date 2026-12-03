@@ -26,14 +26,9 @@
 //! Run: `cargo run -p e89_clipboard`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::DataExchange::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::Memory::*,
-    Win32::System::Ole::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::DataExchange::*,
+    Win32::System::LibraryLoader::*, Win32::System::Memory::*, Win32::System::Ole::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_EDIT: i32 = 1001;
@@ -73,7 +68,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -83,7 +79,14 @@ fn main() {
             WINDOW_EX_STYLE(0),
             w!("EDIT"),
             w!("Type something here, press Copy, then Paste it back."),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_BORDER.0 | ES_MULTILINE as u32 | ES_WANTRETURN as u32 | WS_VSCROLL.0),
+            WINDOW_STYLE(
+                WS_CHILD.0
+                    | WS_VISIBLE.0
+                    | WS_BORDER.0
+                    | ES_MULTILINE as u32
+                    | ES_WANTRETURN as u32
+                    | WS_VSCROLL.0,
+            ),
             20,
             20,
             500,
@@ -92,7 +95,8 @@ fn main() {
             Some(HMENU(IDC_EDIT as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let copy = CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -107,7 +111,8 @@ fn main() {
             Some(HMENU(IDC_COPY as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let paste = CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -122,7 +127,8 @@ fn main() {
             Some(HMENU(IDC_PASTE as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_edit = edit;
@@ -149,7 +155,7 @@ unsafe fn edit_text(hwnd_edit: HWND) -> String {
     unsafe {
         let len = GetWindowTextLengthW(hwnd_edit);
         let mut buf = vec![0u16; len as usize + 1];
-        let copied = GetWindowTextW(hwnd_edit,&mut buf);
+        let copied = GetWindowTextW(hwnd_edit, &mut buf);
         String::from_utf16_lossy(&buf[..copied.max(0) as usize])
     }
 }
@@ -180,7 +186,7 @@ unsafe fn copy_to_clipboard(owner: HWND, text: &str) -> std::result::Result<(), 
         }
 
         let hglobal = GlobalAlloc(GMEM_MOVEABLE, bytes).expect("GlobalAlloc failed");
-        
+
         // Lock just long enough to copy the payload in. GlobalLock on a
         // movable block returns a temporary pointer; it stops being valid at
         // GlobalUnlock.
@@ -247,7 +253,12 @@ unsafe fn paste_from_clipboard(owner: HWND) -> std::result::Result<String, Strin
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);

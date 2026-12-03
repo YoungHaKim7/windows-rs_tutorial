@@ -21,12 +21,8 @@
 //! Run: `cargo run -p e62_font_picker`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::Dialogs::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::Dialogs::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Main-window button that opens the font dialog.
@@ -67,7 +63,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -100,7 +97,8 @@ fn main() {
             Some(HMENU(IDC_FONT as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -121,7 +119,12 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -179,7 +182,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 r.right -= 20;
                 let sample_len = sample.len() - 1; // drop the NUL from the length
                 _ = DrawTextW(
-                    hdc,&mut sample[..sample_len],
+                    hdc,
+                    &mut sample[..sample_len],
                     &mut r,
                     DT_SINGLELINE | DT_VCENTER,
                 );
@@ -204,11 +208,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     state.logfont.lfWeight
                 ));
                 let info_color = SetTextColor(hdc, COLORREF(0x404040));
-                _ = TextOutW(
-                    hdc,
-                    20,
-                    60,&info[..info.len() - 1],
-                );
+                _ = TextOutW(hdc, 20, 60, &info[..info.len() - 1]);
                 SetTextColor(hdc, info_color);
 
                 SetTextColor(hdc, old_color);

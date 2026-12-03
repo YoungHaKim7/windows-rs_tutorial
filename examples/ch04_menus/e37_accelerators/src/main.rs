@@ -24,11 +24,8 @@
 //! Run: `cargo run -p e37_accelerators`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 // Ids shared by the menu items AND the accelerator entries — the whole
@@ -46,7 +43,7 @@ fn main() {
         let mut accels = [
             ACCEL {
                 fVirt: FVIRTKEY | FCONTROL, // Ctrl, virtual key
-                key: 'O' as u16,                    // virtual-key code for O
+                key: 'O' as u16,            // virtual-key code for O
                 cmd: ID_OPEN,
             },
             ACCEL {
@@ -55,7 +52,8 @@ fn main() {
                 cmd: ID_EXIT,
             },
         ];
-        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32).expect("CreateAcceleratorTableW failed");
+        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32)
+            .expect("CreateAcceleratorTableW failed");
         debug_assert!(!haccel.is_invalid());
 
         let wc = WNDCLASSW {
@@ -82,7 +80,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Menu items carrying the SAME ids — the "\t" puts the shortcut
         // hint into the menu's right-hand column automatically.
@@ -94,13 +93,8 @@ fn main() {
             ID_OPEN as usize,
             w!("Open...\tCtrl+O"),
         );
-        _ = AppendMenuW(
-            file_menu,
-            MF_STRING,
-            ID_EXIT as usize,
-            w!("Exit\tCtrl+X"),
-        );
-        _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
+        _ = AppendMenuW(file_menu, MF_STRING, ID_EXIT as usize, w!("Exit\tCtrl+X"));
+        _ = AppendMenuW(bar, MF_POPUP, file_menu.0 as usize, w!("&File"));
         _ = SetMenu(hwnd, Some(bar));
 
         // ---- The pump, in the one correct order ------------------------
@@ -127,11 +121,15 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_COMMAND => {

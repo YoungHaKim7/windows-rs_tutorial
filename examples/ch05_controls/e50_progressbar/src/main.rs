@@ -19,12 +19,8 @@
 //! Run: `cargo run -p e50_progressbar`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Timer id — WM_TIMER's wparam tells you which timer fired.
@@ -80,7 +76,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -102,11 +99,12 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Configure by message, as with every control:
-        SendMessageW(bar1, PBM_SETRANGE32,None,Some(LPARAM(100))); // min in wparam, max in lparam
-        SendMessageW(bar1, PBM_SETSTEP,None,Some(LPARAM(5))); // each PBM_STEPIT advances 5
+        SendMessageW(bar1, PBM_SETRANGE32, None, Some(LPARAM(100))); // min in wparam, max in lparam
+        SendMessageW(bar1, PBM_SETSTEP, None, Some(LPARAM(5))); // each PBM_STEPIT advances 5
         // (PBM_SETSTEP's step rides in lparam; wparam is unused.)
 
         // ---- Bar 2: marquee (we don't know the fraction) -------------------
@@ -127,8 +125,9 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
-        SendMessageW(bar2, PBM_SETMARQUEE,Some(WPARAM(1)),Some(LPARAM(30))); // TRUE, 30 ms
+        )
+        .expect("CreateWindowExW failed");
+        SendMessageW(bar2, PBM_SETMARQUEE, Some(WPARAM(1)), Some(LPARAM(30))); // TRUE, 30 ms
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_determinate = bar1;
@@ -157,7 +156,12 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -169,12 +173,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     // Advance one step. At the top of the range the bar
                     // wraps back to the minimum on its own — PBM_STEPIT is
                     // modulo its range, which suits a demo nicely.
-                    SendMessageW(state.hwnd_determinate, PBM_STEPIT,None,None);
+                    SendMessageW(state.hwnd_determinate, PBM_STEPIT, None, None);
 
                     // Ask the bar where it is (don't track it yourself) and
                     // mirror it into the caption. Single source of truth:
                     // the control.
-                    let pos = SendMessageW(state.hwnd_determinate, PBM_GETPOS,None,None).0 as i32;
+                    let pos = SendMessageW(state.hwnd_determinate, PBM_GETPOS, None, None).0 as i32;
                     _ = SetWindowTextW(
                         hwnd,
                         &HSTRING::from(format!("e50 · Progress Bars — {pos}%")),
@@ -196,16 +200,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                                   (PBS_MARQUEE + PBM_SETMARQUEE)",
                 );
                 _ = SetBkMode(hdc, TRANSPARENT);
-                _ = TextOutW(
-                    hdc,
-                    20,
-                    16,&l1[..l1.len() - 1],
-                );
-                _ = TextOutW(
-                    hdc,
-                    20,
-                    96,&l2[..l2.len() - 1],
-                );
+                _ = TextOutW(hdc, 20, 16, &l1[..l1.len() - 1]);
+                _ = TextOutW(hdc, 20, 96, &l2[..l2.len() - 1]);
                 _ = SetBkMode(hdc, OPAQUE);
 
                 _ = EndPaint(hwnd, &ps);

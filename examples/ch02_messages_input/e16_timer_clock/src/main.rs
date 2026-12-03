@@ -17,12 +17,8 @@
 //! Run: `cargo run -p e16_timer_clock`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::SystemInformation::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Timer ids are yours to choose; they distinguish several timers on one
@@ -57,7 +53,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Fire roughly every 250 ms. Faster than the 1 s display resolution
         // on purpose: timers drift and coalesce, so sampling 4x per second
@@ -76,15 +73,19 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_TIMER => {
@@ -119,14 +120,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     96,
                     0,
                     0,
-                    0,FW_BOLD.0,
+                    0,
+                    FW_BOLD.0,
                     0,
                     0,
                     0,
                     DEFAULT_CHARSET,
                     OUT_DEFAULT_PRECIS,
                     CLIP_DEFAULT_PRECIS,
-                    CLEARTYPE_QUALITY,(FIXED_PITCH.0 | FF_MODERN.0) as u32,
+                    CLEARTYPE_QUALITY,
+                    (FIXED_PITCH.0 | FF_MODERN.0) as u32,
                     w!("Consolas"),
                 );
                 let old_font = SelectObject(hdc, big.into());
@@ -138,7 +141,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 time_rect.bottom -= 50;
                 let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,&mut wide[..wide_len],
+                    hdc,
+                    &mut wide[..wide_len],
                     &mut time_rect,
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 );
@@ -153,7 +157,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 date_rect.top = rect.bottom - 50;
                 let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,&mut wide[..wide_len],
+                    hdc,
+                    &mut wide[..wide_len],
                     &mut date_rect,
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 );

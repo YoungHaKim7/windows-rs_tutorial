@@ -23,12 +23,8 @@
 //! Run: `cargo run -p e54_toolbar`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Command ids for the four buttons — deliberately in the 1000s range,
@@ -81,7 +77,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -107,7 +104,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // ---- Step 2: announce your TBBUTTON size -----------------------------
         // comctl32 has grown TBBUTTON-compatible fields across versions;
@@ -115,7 +113,9 @@ fn main() {
         // This must come BEFORE adding any buttons.
         SendMessageW(
             toolbar,
-            TB_BUTTONSTRUCTSIZE,Some(WPARAM(std::mem::size_of::<TBBUTTON>())),None,
+            TB_BUTTONSTRUCTSIZE,
+            Some(WPARAM(std::mem::size_of::<TBBUTTON>())),
+            None,
         );
 
         // ---- Step 3: borrow the standard image strip ---------------------------
@@ -125,7 +125,9 @@ fn main() {
         // constants below are indices INTO that strip.
         SendMessageW(
             toolbar,
-            TB_LOADIMAGES,Some(WPARAM(IDB_STD_SMALL_COLOR as usize)),Some(LPARAM(-1isize)), // HINST_COMMCTRL = -1 (not in windows-rs 0.101)
+            TB_LOADIMAGES,
+            Some(WPARAM(IDB_STD_SMALL_COLOR as usize)),
+            Some(LPARAM(-1isize)), // HINST_COMMCTRL = -1 (not in windows-rs 0.101)
         );
 
         // ---- Step 4: describe the buttons -------------------------------------
@@ -140,11 +142,13 @@ fn main() {
         ];
         SendMessageW(
             toolbar,
-            TB_ADDBUTTONSW,Some(WPARAM(buttons.len())),Some(LPARAM(buttons.as_ptr() as isize)),
+            TB_ADDBUTTONSW,
+            Some(WPARAM(buttons.len())),
+            Some(LPARAM(buttons.as_ptr() as isize)),
         );
         // Ask the toolbar to fit itself to its content (the docs call this
         // mandatory after adding buttons when the bar manages its own size).
-        SendMessageW(toolbar, TB_AUTOSIZE,None,None);
+        SendMessageW(toolbar, TB_AUTOSIZE, None, None);
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_toolbar = toolbar;
@@ -183,7 +187,12 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -216,7 +225,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             // The e53 resize contract: toolbars re-dock on resize only if
             // the parent hands them its WM_SIZE.
             WM_SIZE => {
-                SendMessageW(state.hwnd_toolbar, WM_SIZE,Some(wparam),Some(LPARAM(lparam as isize)));
+                SendMessageW(
+                    state.hwnd_toolbar,
+                    WM_SIZE,
+                    Some(wparam),
+                    Some(LPARAM(lparam as isize)),
+                );
                 LRESULT(0)
             }
             WM_PAINT => {
@@ -227,11 +241,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                                    TB_LOADIMAGES, ids via WM_COMMAND",
                 );
                 _ = SetBkMode(hdc, TRANSPARENT);
-                _ = TextOutW(
-                    hdc,
-                    20,
-                    80,&line[..line.len() - 1],
-                );
+                _ = TextOutW(hdc, 20, 80, &line[..line.len() - 1]);
                 _ = SetBkMode(hdc, OPAQUE);
                 _ = EndPaint(hwnd, &ps);
                 LRESULT(0)

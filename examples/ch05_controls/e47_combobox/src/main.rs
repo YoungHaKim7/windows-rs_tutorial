@@ -17,11 +17,8 @@
 //! Run: `cargo run -p e47_combobox`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Control id of the combobox (WM_COMMAND's LOWORD).
@@ -71,7 +68,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -95,18 +93,24 @@ fn main() {
             Some(HMENU(IDC_COMBO as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Populate the list. There is no combo_add_string() function — you
         // message the control. lparam = pointer to a null-terminated wide
         // string, so each entry needs a Vec<u16> that outlives the call.
         for (name, _) in COLORS {
             let wide = to_wide(name);
-            SendMessageW(combo, CB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
+            SendMessageW(
+                combo,
+                CB_ADDSTRING,
+                None,
+                Some(LPARAM(wide.as_ptr() as isize)),
+            );
         }
         // Preselect the first entry (CB_SETCURSEL's lparam is the index).
         // Doing it here means no CBN_SELCHANGE fires — we set State directly.
-        SendMessageW(combo, CB_SETCURSEL,None,None);
+        SendMessageW(combo, CB_SETCURSEL, None, None);
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -128,11 +132,15 @@ fn to_wide(value: &str) -> Vec<u16> {
 }
 
 const fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -149,7 +157,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     let combo = HWND(lparam.0 as _);
 
                     // Step 1: which index is selected? -1 = nothing selected.
-                    let index = SendMessageW(combo, CB_GETCURSEL,None,None).0 as i32;
+                    let index = SendMessageW(combo, CB_GETCURSEL, None, None).0 as i32;
                     if index < LRESULT(0) {
                         return LRESULT(0);
                     }
@@ -157,15 +165,20 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     // Step 2: how long is that entry? (Characters, sans the
                     // null terminator.) The two-call dance again — allocate
                     // exactly, then fetch.
-                    let len = SendMessageW(combo, CB_GETLBTEXTLEN,Some(WPARAM(index as usize)),None).0 as i32;
+                    let len =
+                        SendMessageW(combo, CB_GETLBTEXTLEN, Some(WPARAM(index as usize)), None).0
+                            as i32;
                     let mut buf = vec![0u16; len as usize + 1];
 
                     // Step 3: copy the list-box text of that entry into the
                     // buffer. SendMessage returns the copied length.
                     let copied = SendMessageW(
                         combo,
-                        CB_GETLBTEXT,Some(WPARAM(index as usize)),Some(LPARAM(buf.as_mut_ptr() as isize)),
-                    ).0 as i32;
+                        CB_GETLBTEXT,
+                        Some(WPARAM(index as usize)),
+                        Some(LPARAM(buf.as_mut_ptr() as isize)),
+                    )
+                    .0 as i32;
                     let name = String::from_utf16_lossy(&buf[..copied.max(0) as usize]);
 
                     state.selected = index as usize;
@@ -203,11 +216,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     COLORS[state.selected].0, COLORS[state.selected].1
                 ));
                 _ = SetBkMode(hdc, TRANSPARENT);
-                _ = TextOutW(
-                    hdc,
-                    20,
-                    46,&label[..label.len() - 1],
-                );
+                _ = TextOutW(hdc, 20, 46, &label[..label.len() - 1]);
                 _ = SetBkMode(hdc, OPAQUE);
 
                 _ = EndPaint(hwnd, &ps);

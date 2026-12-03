@@ -21,13 +21,9 @@
 //! Run: `cargo run -p e79_calculator_full`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::SystemServices::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::System::SystemServices::*, Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_DISPLAY: i32 = 100;
@@ -141,7 +137,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -350,7 +347,12 @@ unsafe fn layout(hwnd: HWND) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -372,7 +374,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     IDM_ABOUT as usize,
                     w!("&About e79..."),
                 );
-                _ = AppendMenuW(bar, MF_POPUP,help_menu.0 as usize, w!("&Help"));
+                _ = AppendMenuW(bar, MF_POPUP, help_menu.0 as usize, w!("&Help"));
                 _ = SetMenu(hwnd, Some(bar));
 
                 let history = CreateWindowExW(
@@ -388,7 +390,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_HISTORY as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 let display = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
@@ -403,7 +406,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_DISPLAY as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 for row in KEYS.iter() {
                     for (id, label) in row.iter() {
@@ -421,7 +425,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                             Some(HMENU(id as _)),
                             Some(instance.into()),
                             None,
-                        ).expect("CreateWindowExW failed");
+                        )
+                        .expect("CreateWindowExW failed");
                     }
                 }
 

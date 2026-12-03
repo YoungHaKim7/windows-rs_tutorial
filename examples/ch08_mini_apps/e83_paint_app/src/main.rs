@@ -25,12 +25,8 @@
 
 use std::io::Write as _;
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDM_COLOR_BASE: usize = 5100; // 5100..5103 = red/green/blue/black
@@ -97,7 +93,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -118,8 +115,7 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn mouse_pos(lparam: LPARAM) -> POINT {
@@ -227,7 +223,12 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -270,17 +271,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 }
 
                 _ = AppendMenuW(draw_menu, MF_SEPARATOR, 0, w!(""));
-                _ = AppendMenuW(
-                    draw_menu,
-                    MF_POPUP,width_menu.0 as usize,
-                    w!("&Width"),
-                );
+                _ = AppendMenuW(draw_menu, MF_POPUP, width_menu.0 as usize, w!("&Width"));
                 _ = AppendMenuW(draw_menu, MF_SEPARATOR, 0, w!(""));
                 _ = AppendMenuW(draw_menu, MF_STRING, IDM_CLEAR, w!("&Clear..."));
                 _ = AppendMenuW(draw_menu, MF_STRING, IDM_SAVE, w!("Save as &BMP..."));
 
                 let bar = CreateMenu().expect("CreateMenu failed");
-                _ = AppendMenuW(bar, MF_POPUP,draw_menu.0 as usize, w!("&Draw"));
+                _ = AppendMenuW(bar, MF_POPUP, draw_menu.0 as usize, w!("&Draw"));
                 _ = SetMenu(hwnd, Some(bar));
 
                 // Initial check marks: the menu mirrors state.
@@ -361,7 +358,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                             draw_menu,
                             IDM_COLOR_BASE as u32,
                             (IDM_COLOR_BASE + 3) as u32,
-                            cid as u32,MF_BYCOMMAND.0,
+                            cid as u32,
+                            MF_BYCOMMAND.0,
                         );
                         LRESULT(0)
                     }
@@ -380,7 +378,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                                     width_menu,
                                     (IDM_WIDTH_BASE + 1) as u32,
                                     (IDM_WIDTH_BASE + 6) as u32,
-                                    wid as u32,MF_BYCOMMAND.0,
+                                    wid as u32,
+                                    MF_BYCOMMAND.0,
                                 );
                             }
                         }

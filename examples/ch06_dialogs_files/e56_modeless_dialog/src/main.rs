@@ -27,12 +27,8 @@
 //! Run: `cargo run -p e56_modeless_dialog`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Main-window button: (re)create the modeless dialog.
@@ -76,7 +72,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Attach state (e13 pattern) and remember the raw pointer in main:
         // the message pump below needs live access to hwnd_dialog.
@@ -96,7 +93,8 @@ fn main() {
             Some(HMENU(IDC_TOGGLE as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // ---- The pump, with its new dialog line ----------------------------
         let mut message = MSG::default();
@@ -221,7 +219,12 @@ fn build_template() -> TemplateBuilder {
 // ======================================================================
 // The dialog procedure.
 // ======================================================================
-unsafe extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
+unsafe extern "system" fn dlgproc(
+    hdlg: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> isize {
     unsafe {
         match message {
             WM_INITDIALOG => {
@@ -274,7 +277,12 @@ unsafe extern "system" fn dlgproc(hdlg: HWND, message: u32, wparam: WPARAM, lpar
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -289,13 +297,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         // No dialog yet: create one. Returns at once (that
                         // is what modeless MEANS) with the live HWND.
                         let dialog = CreateDialogIndirectParamW(
-                            Some(GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed").into()),
+                            Some(
+                                GetModuleHandleW(PCWSTR::null())
+                                    .expect("GetModuleHandleW failed")
+                                    .into(),
+                            ),
                             build_template().as_lpcdlgtemplate(),
                             Some(hwnd),
                             Some(dlgproc),
                             0,
-                        ).expect("CreateDialogIndirectParamW failed");
-                                                state.hwnd_dialog = dialog;
+                        )
+                        .expect("CreateDialogIndirectParamW failed");
+                        state.hwnd_dialog = dialog;
                         _ = ShowWindow(dialog, SW_SHOWNORMAL);
                     } else {
                         // Already up: hide = destroy in this minimal app.
@@ -314,11 +327,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     ("banner off — tick the dialog's checkbox", 150)
                 };
                 let wide = to_wide(text);
-                _ = TextOutW(
-                    hdc,
-                    20,
-                    y,&wide[..wide.len() - 1],
-                );
+                _ = TextOutW(hdc, 20, y, &wide[..wide.len() - 1]);
                 _ = SetBkMode(hdc, OPAQUE);
                 _ = EndPaint(hwnd, &ps);
                 LRESULT(0)

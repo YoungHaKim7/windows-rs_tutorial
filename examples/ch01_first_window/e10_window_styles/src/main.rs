@@ -17,11 +17,8 @@
 //! Run: `cargo run -p e10_window_styles`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 fn main() {
@@ -52,7 +49,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -81,7 +79,12 @@ unsafe fn apply_style(hwnd: HWND, new_style: u32) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_KEYDOWN => {
@@ -176,11 +179,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     r.top += 24 + i as i32 * 26;
                     let mut wide = to_wide(line);
                     let wide_len = wide.len() - 1; // drop the NUL from the length
-                    DrawTextW(
-                        hdc,&mut wide[..wide_len],
-                        &mut r,
-                        DT_LEFT | DT_SINGLELINE,
-                    );
+                    DrawTextW(hdc, &mut wide[..wide_len], &mut r, DT_LEFT | DT_SINGLELINE);
                 }
 
                 _ = EndPaint(hwnd, &ps);

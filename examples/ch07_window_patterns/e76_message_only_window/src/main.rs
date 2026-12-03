@@ -30,11 +30,8 @@
 //! Run: `cargo run -p e76_message_only_window`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Mailbox message kinds — the WM_APP range again, as in e70/e71.
@@ -87,7 +84,7 @@ fn main() {
             WINDOW_EX_STYLE(0),
             w!("e76_worker"),
             w!("invisible mailbox"), // name findable via FindWindowEx
-            WINDOW_EX_STYLE(0),                       // no styles — it never shows anything
+            WINDOW_EX_STYLE(0),      // no styles — it never shows anything
             0,
             0,
             0,
@@ -96,7 +93,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::new(State { worker, sent: 0 }));
 
@@ -113,7 +111,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -137,7 +136,12 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -169,7 +173,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     };
                     _ = PostMessageW(
                         Some(state.worker),
-                        msg as u32,WPARAM(state.sent),LPARAM((state.sent as isize * TICK_MS as isize)),
+                        msg as u32,
+                        WPARAM(state.sent),
+                        LPARAM((state.sent as isize * TICK_MS as isize)),
                     );
                     _ = InvalidateRect(Some(hwnd), None, false);
                 }
@@ -193,7 +199,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     _ = SetBkMode(hdc, TRANSPARENT);
                     let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,&mut wide[..wide_len],
+                        hdc,
+                        &mut wide[..wide_len],
                         &mut rc,
                         DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                     );

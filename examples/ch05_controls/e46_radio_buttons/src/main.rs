@@ -15,12 +15,8 @@
 //! Run: `cargo run -p e46_radio_buttons`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_APPLY: i32 = 1004;
@@ -60,7 +56,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -96,7 +93,8 @@ fn main() {
                 Some(HMENU(IDC_RADIO_BASE + i as i32 as _)),
                 Some(instance.into()),
                 None,
-            ).expect("CreateWindowExW failed");
+            )
+            .expect("CreateWindowExW failed");
             debug_assert!(!radios[i].is_null());
         }
 
@@ -106,7 +104,9 @@ fn main() {
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Apply"),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_GROUP.0 | BS_PUSHBUTTON as u32 | WS_TABSTOP.0),
+            WINDOW_STYLE(
+                WS_CHILD.0 | WS_VISIBLE.0 | WS_GROUP.0 | BS_PUSHBUTTON as u32 | WS_TABSTOP.0,
+            ),
             24,
             120,
             120,
@@ -115,11 +115,17 @@ fn main() {
             Some(HMENU(IDC_APPLY as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         let _ = hwnd_apply;
 
         // Check the first radio so the group starts in a defined state.
-        SendMessageW(radios[0], BM_SETCHECK,Some(WPARAM(BST_CHECKED as usize)),None);
+        SendMessageW(
+            radios[0],
+            BM_SETCHECK,
+            Some(WPARAM(BST_CHECKED as usize)),
+            None,
+        );
 
         if let Some(s) = state_of(hwnd) {
             s.radios = radios;
@@ -139,8 +145,7 @@ fn to_wide(value: &str) -> Vec<u16> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
@@ -150,7 +155,12 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -171,7 +181,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         rgb(0xBD, 0x86, 0xB8), // Plum
                     ];
                     for (radio, color) in state.radios.iter().zip(palette) {
-                        if SendMessageW(*radio, BM_GETCHECK,None,None).0 as i32 == BST_CHECKED {
+                        if SendMessageW(*radio, BM_GETCHECK, None, None).0 as i32 == BST_CHECKED {
                             state.color = color;
                         }
                     }

@@ -19,11 +19,8 @@
 //! Run: `cargo run -p e88_unit_converter`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// No LOWORD/HIWORD helpers in this crate version — the inline forms.
@@ -89,7 +86,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -111,7 +109,8 @@ fn main() {
                 Some(HMENU(IDC_VALUE_IN as _)),
                 Some(instance.into()),
                 None,
-            ).expect("CreateWindowExW failed"),
+            )
+            .expect("CreateWindowExW failed"),
             CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("COMBOBOX"),
@@ -125,7 +124,8 @@ fn main() {
                 Some(HMENU(IDC_UNIT_IN as _)),
                 Some(instance.into()),
                 None,
-            ).expect("CreateWindowExW failed"),
+            )
+            .expect("CreateWindowExW failed"),
             CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("EDIT"),
@@ -141,7 +141,8 @@ fn main() {
                 Some(HMENU(IDC_VALUE_OUT as _)),
                 Some(instance.into()),
                 None,
-            ).expect("CreateWindowExW failed"),
+            )
+            .expect("CreateWindowExW failed"),
             CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("COMBOBOX"),
@@ -155,7 +156,8 @@ fn main() {
                 Some(HMENU(IDC_UNIT_OUT as _)),
                 Some(instance.into()),
                 None,
-            ).expect("CreateWindowExW failed"),
+            )
+            .expect("CreateWindowExW failed"),
         );
 
         let s = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State);
@@ -165,11 +167,16 @@ fn main() {
             for (name, _) in UNITS {
                 let wide = to_wide(name);
                 // LPARAM is a plain isize alias — no tuple constructor.
-                _ = SendMessageW(combo, CB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
+                _ = SendMessageW(
+                    combo,
+                    CB_ADDSTRING,
+                    None,
+                    Some(LPARAM(wide.as_ptr() as isize)),
+                );
             }
             // Programmatic selection: no CBN_SELCHANGE fires, so we
             // must trigger the initial conversion ourselves below.
-            _ = SendMessageW(combo, CB_SETCURSEL,Some(WPARAM(pick)),None);
+            _ = SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(pick)), None);
         }
 
         // Button too — position fixed up by the first WM_SIZE, which
@@ -187,7 +194,8 @@ fn main() {
             Some(HMENU(IDC_SWAP as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         convert(hwnd);
 
@@ -214,7 +222,7 @@ unsafe fn window_text(hwnd: HWND) -> String {
     unsafe {
         let len = GetWindowTextLengthW(hwnd);
         let mut buf = vec![0u16; (len + 1) as usize];
-        let copied = GetWindowTextW(hwnd,&mut buf);
+        let copied = GetWindowTextW(hwnd, &mut buf);
         String::from_utf16_lossy(&buf[..copied.max(0) as usize])
     }
 }
@@ -226,8 +234,8 @@ unsafe fn convert(hwnd: HWND) {
 
         let out = match window_text(s.edit_in).trim().parse::<f64>() {
             Ok(value) => {
-                let from = SendMessageW(s.combo_in, CB_GETCURSEL,None,None).0 as usize;
-                let to = SendMessageW(s.combo_out, CB_GETCURSEL,None,None).0 as usize;
+                let from = SendMessageW(s.combo_in, CB_GETCURSEL, None, None).0 as usize;
+                let to = SendMessageW(s.combo_out, CB_GETCURSEL, None, None).0 as usize;
                 // CB_ERR (-1) means "nothing selected" — guard the index.
                 if from >= UNITS.len() || to >= UNITS.len() {
                     String::new()
@@ -247,7 +255,12 @@ unsafe fn convert(hwnd: HWND) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_COMMAND => {
@@ -270,10 +283,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                             // Swap the selections and move the result into
                             // the input box, then reconvert (which also
                             // updates the output for the new direction).
-                            let a = SendMessageW(s.combo_in, CB_GETCURSEL,None,None);
-                            let b = SendMessageW(s.combo_out, CB_GETCURSEL,None,None);
-                            _ = SendMessageW(s.combo_in, CB_SETCURSEL,Some(WPARAM(b)),None);
-                            _ = SendMessageW(s.combo_out, CB_SETCURSEL,Some(WPARAM(a)),None);
+                            let a = SendMessageW(s.combo_in, CB_GETCURSEL, None, None);
+                            let b = SendMessageW(s.combo_out, CB_GETCURSEL, None, None);
+                            _ = SendMessageW(s.combo_in, CB_SETCURSEL, Some(WPARAM(b)), None);
+                            _ = SendMessageW(s.combo_out, CB_SETCURSEL, Some(WPARAM(a)), None);
                             let right = window_text(s.edit_out);
                             _ = SetWindowTextW(s.edit_in, &HSTRING::from(right));
                             convert(hwnd);
@@ -318,12 +331,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 _ = TextOutW(
                     hdc,
                     24,
-                    24,w!("Type a length — it converts as you type. Swap flips the units.").as_wide(),
+                    24,
+                    w!("Type a length — it converts as you type. Swap flips the units.").as_wide(),
                 );
                 _ = TextOutW(
                     hdc,
                     24,
-                    44,w!("(Temperature needs an affine formula, not a factor — exercise!)").as_wide(),
+                    44,
+                    w!("(Temperature needs an affine formula, not a factor — exercise!)").as_wide(),
                 );
                 _ = EndPaint(hwnd, &ps);
                 LRESULT(0)

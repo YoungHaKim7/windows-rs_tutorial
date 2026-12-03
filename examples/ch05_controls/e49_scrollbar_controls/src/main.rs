@@ -21,12 +21,8 @@
 //! Run: `cargo run -p e49_scrollbar_controls`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Control id of the scrollbar (WM_COMMAND's LOWORD — scrollbars actually
@@ -69,7 +65,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -93,7 +90,8 @@ fn main() {
             Some(HMENU(IDC_SCROLL as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Same SCROLLINFO struct as e28, but note the bar type below:
         // SB_CTL addresses THIS control window; e28 used SB_VERT to talk
@@ -127,11 +125,15 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -228,19 +230,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 
                 let text = to_wide(&format!("value = {} / 100", state.value));
                 _ = SetBkMode(hdc, TRANSPARENT);
-                _ = TextOutW(
-                    hdc,
-                    x0,
-                    y0 + h + 12,&text[..text.len() - 1],
-                );
+                _ = TextOutW(hdc, x0, y0 + h + 12, &text[..text.len() - 1]);
                 _ = SetBkMode(hdc, OPAQUE);
 
                 let hint = to_wide("arrows: ±1  ·  bar: ±page  ·  drag the thumb (THUMBTRACK)");
-                _ = TextOutW(
-                    hdc,
-                    x0,
-                    y0 + h + 44,&hint[..hint.len() - 1],
-                );
+                _ = TextOutW(hdc, x0, y0 + h + 44, &hint[..hint.len() - 1]);
 
                 _ = EndPaint(hwnd, &ps);
                 LRESULT(0)

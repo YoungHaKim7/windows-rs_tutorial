@@ -21,12 +21,8 @@
 //! Run: `cargo run -p e80_todo_basic`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_ENTRY: i32 = 1001; // input EDIT
@@ -70,7 +66,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -103,11 +100,13 @@ fn wide_to_string(buf: &[u16]) -> String {
 unsafe fn take_entry(hwnd: HWND) -> String {
     unsafe {
         let entry = GetDlgItem(Some(hwnd), IDC_ENTRY).unwrap();
-        let len = SendMessageW(entry, WM_GETTEXTLENGTH,None,None).0 as usize;
+        let len = SendMessageW(entry, WM_GETTEXTLENGTH, None, None).0 as usize;
         let mut buf = vec![0u16; len + 1];
         SendMessageW(
             entry,
-            WM_GETTEXT,Some(WPARAM(buf.len())),Some(LPARAM(buf.as_mut_ptr() as isize)),
+            WM_GETTEXT,
+            Some(WPARAM(buf.len())),
+            Some(LPARAM(buf.as_mut_ptr() as isize)),
         );
         _ = SetWindowTextW(entry, w!(""));
         wide_to_string(&buf)
@@ -119,7 +118,7 @@ unsafe fn take_entry(hwnd: HWND) -> String {
 unsafe fn sync_delete_button(hwnd: HWND) {
     unsafe {
         let list = GetDlgItem(Some(hwnd), IDC_LIST).unwrap();
-        let selected = SendMessageW(list, LB_GETCURSEL,None,None).0 as i32;
+        let selected = SendMessageW(list, LB_GETCURSEL, None, None).0 as i32;
         let delete = GetDlgItem(Some(hwnd), IDC_DELETE).unwrap();
         if !delete.is_invalid() {
             _ = EnableWindow(delete, selected >= 0);
@@ -127,7 +126,12 @@ unsafe fn sync_delete_button(hwnd: HWND) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -153,7 +157,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_ENTRY as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 let add = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
@@ -168,7 +173,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_ADD as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 // LBS_NOTIFY: without it the listbox stays SILENT — no
                 // LBN_* notifications ever reach us.
@@ -185,7 +191,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_LIST as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 let delete = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
@@ -200,7 +207,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(IDC_DELETE as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 // Seed a few rows so the app opens alive.
                 for seed in ["buy milk", "ship e80", "profit"] {
@@ -210,7 +218,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     let wide = to_wide(seed);
                     SendMessageW(
                         GetDlgItem(Some(hwnd), IDC_LIST),
-                        LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)),
+                        LB_ADDSTRING,
+                        None,
+                        Some(LPARAM(wide.as_ptr() as isize)),
                     );
                 }
                 sync_delete_button(hwnd);
@@ -235,7 +245,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                             }
                             let list = GetDlgItem(Some(hwnd), IDC_LIST).unwrap();
                             let wide = to_wide(&text);
-                            SendMessageW(list, LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
+                            SendMessageW(
+                                list,
+                                LB_ADDSTRING,
+                                None,
+                                Some(LPARAM(wide.as_ptr() as isize)),
+                            );
                         }
                         _ = SetFocus(Some(GetDlgItem(Some(hwnd), IDC_ENTRY)));
                         LRESULT(0)
@@ -249,10 +264,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 
                     (IDC_DELETE, n) if n == BN_CLICKED => {
                         let list = GetDlgItem(Some(hwnd), IDC_LIST).unwrap();
-                        let sel = SendMessageW(list, LB_GETCURSEL,None,None).0 as i32;
+                        let sel = SendMessageW(list, LB_GETCURSEL, None, None).0 as i32;
                         if sel >= 0 {
                             // Same index, both stores — the mirror rule.
-                            SendMessageW(list, LB_DELETESTRING,Some(WPARAM(sel)),None);
+                            SendMessageW(list, LB_DELETESTRING, Some(WPARAM(sel)), None);
                             if let Some(state) = state_of(hwnd)
                                 && (sel as usize) < state.items.len()
                             {

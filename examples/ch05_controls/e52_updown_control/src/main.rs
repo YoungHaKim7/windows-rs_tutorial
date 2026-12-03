@@ -20,13 +20,9 @@
 //! Run: `cargo run -p e52_updown_control`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_SHOW: i32 = 1001; // "Show value" button
@@ -72,7 +68,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -94,7 +91,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         _ = SetWindowTextW(edit, w!("7"));
         _ = SetFocus(Some(edit));
 
@@ -106,7 +104,13 @@ fn main() {
             WINDOW_EX_STYLE(0),
             w!("msctls_updown32"),
             w!(""),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | UDS_SETBUDDYINT as u32 | UDS_ALIGNRIGHT as u32 | UDS_ARROWKEYS as u32),
+            WINDOW_STYLE(
+                WS_CHILD.0
+                    | WS_VISIBLE.0
+                    | UDS_SETBUDDYINT as u32
+                    | UDS_ALIGNRIGHT as u32
+                    | UDS_ARROWKEYS as u32,
+            ),
             0,
             0,
             16,
@@ -115,14 +119,15 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Adopt the EDIT as buddy. After this the arrows click 7 → 8 → 9...
         // and the updown clamps its clicks to the range set next.
-        SendMessageW(updown, UDM_SETBUDDY,Some(WPARAM(edit.0 as usize)),None);
+        SendMessageW(updown, UDM_SETBUDDY, Some(WPARAM(edit.0 as usize)), None);
         // 32-bit range (the old UDM_SETRANGE had the same 16-bit packing
         // problem as TBM_SETRANGE in e51; this Ex form takes full i32s).
-        SendMessageW(updown, UDM_SETRANGE32,None,Some(LPARAM(99)));
+        SendMessageW(updown, UDM_SETRANGE32, None, Some(LPARAM(99)));
 
         // Buttons to prove the buddy text really is the value.
         let show = CreateWindowExW(
@@ -138,7 +143,8 @@ fn main() {
             Some(HMENU(IDC_SHOW as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         let double = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
@@ -152,7 +158,8 @@ fn main() {
             Some(HMENU(IDC_DOUBLE as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_buddy = edit;
@@ -179,12 +186,17 @@ unsafe fn window_text(hwnd: HWND) -> String {
     unsafe {
         let len = GetWindowTextLengthW(hwnd);
         let mut buf = vec![0u16; len as usize + 1];
-        let copied = GetWindowTextW(hwnd,&mut buf);
+        let copied = GetWindowTextW(hwnd, &mut buf);
         String::from_utf16_lossy(&buf[..copied.max(0) as usize])
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);

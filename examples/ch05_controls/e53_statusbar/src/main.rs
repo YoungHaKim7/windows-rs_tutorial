@@ -19,12 +19,8 @@
 //! Run: `cargo run -p e53_statusbar`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 #[derive(Default)]
@@ -69,7 +65,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -93,7 +90,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Two parts: part 0 ends at pixel 260; part 1 stretches to the end
         // (-1 = "whatever remains"). lparam points at the edge array —
@@ -101,7 +99,9 @@ fn main() {
         let edges = [260i32, -1i32];
         SendMessageW(
             status,
-            SB_SETPARTS,Some(WPARAM(edges.len())),Some(LPARAM(edges.as_ptr() as isize)),
+            SB_SETPARTS,
+            Some(WPARAM(edges.len())),
+            Some(LPARAM(edges.as_ptr() as isize)),
         );
 
         // Seed both cells so the bar is never blank at first paint.
@@ -133,7 +133,12 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 fn set_part_text(status: HWND, part: usize, text: &str) {
     let wide = HSTRING::from(text);
     unsafe {
-        SendMessageW(status, SB_SETTEXTW,Some(WPARAM(part)),Some(LPARAM(wide.as_ptr() as isize)));
+        SendMessageW(
+            status,
+            SB_SETTEXTW,
+            Some(WPARAM(part)),
+            Some(LPARAM(wide.as_ptr() as isize)),
+        );
     }
 }
 
@@ -144,7 +149,12 @@ fn mouse_pos(lparam: LPARAM) -> (i32, i32) {
     (x, y)
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -158,7 +168,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             // one line is the difference between a bar that hugs the
             // bottom edge on every resize and one that hovers mid-air.
             WM_SIZE => {
-                SendMessageW(state.hwnd_status, WM_SIZE,Some(WPARAM(wparam)),Some(LPARAM(lparam as isize)));
+                SendMessageW(
+                    state.hwnd_status,
+                    WM_SIZE,
+                    Some(WPARAM(wparam)),
+                    Some(LPARAM(lparam as isize)),
+                );
                 LRESULT(0)
             }
             WM_MOUSEMOVE => {

@@ -21,11 +21,8 @@
 //! Run: `cargo run -p e03_hello_window`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 fn main() {
@@ -69,19 +66,20 @@ fn main() {
         // 3. Build an actual window from the class. Note the "W" string
         //    parameters: class name must match the registration above.
         let hwnd = CreateWindowExW(
-            WINDOW_EX_STYLE(0),                                         // no extended styles
-            w!("e03_class"),                           // the blueprint to use
-            w!("Hello, World!"),                       // title-bar caption
+            WINDOW_EX_STYLE(0),               // no extended styles
+            w!("e03_class"),                  // the blueprint to use
+            w!("Hello, World!"),              // title-bar caption
             WS_OVERLAPPEDWINDOW | WS_VISIBLE, // standard frame + show immediately
-            CW_USEDEFAULT,                             // x: let Windows place it
-            CW_USEDEFAULT,                             // y
-            CW_USEDEFAULT,                             // width
-            CW_USEDEFAULT,                             // height
-            None,                                      // no parent → top-level window
-            None,                                      // no menu
-            Some(instance.into()),                            // owning module
-            None,                                      // no extra creation data
-        ).expect("CreateWindowExW failed");
+            CW_USEDEFAULT,                    // x: let Windows place it
+            CW_USEDEFAULT,                    // y
+            CW_USEDEFAULT,                    // width
+            CW_USEDEFAULT,                    // height
+            None,                             // no parent → top-level window
+            None,                             // no menu
+            Some(instance.into()),            // owning module
+            None,                             // no extra creation data
+        )
+        .expect("CreateWindowExW failed");
 
         // 4. The message loop. Windows queues events (input, painting,
         //    timers, ...) on a per-thread queue; this loop drains it for the
@@ -104,7 +102,12 @@ fn main() {
 
 /// The window procedure: Windows calls this for every message destined for
 /// windows of our class. `extern "system"` selects the Win32 ABI.
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         // WM_* constants are i32 in the windows crate, hence the cast.
         match message {

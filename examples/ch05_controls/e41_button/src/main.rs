@@ -16,11 +16,8 @@
 //! Run: `cargo run -p e41_button`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Control id for our button. You choose these freely; they identify the
@@ -62,7 +59,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Attach the state BEFORE creating children (see e13 for the pattern).
         let state = Box::into_raw(Box::<State>::default());
@@ -86,12 +84,13 @@ fn main() {
             24,
             24,
             120,
-            32,                                // x, y, w, h — in PARENT's client pixels
-            Some(hwnd),                        // parent: our main window
+            32,                          // x, y, w, h — in PARENT's client pixels
+            Some(hwnd),                  // parent: our main window
             Some(HMENU(IDC_CLICK as _)), // control id smuggled through hmenu
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -109,7 +108,12 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);

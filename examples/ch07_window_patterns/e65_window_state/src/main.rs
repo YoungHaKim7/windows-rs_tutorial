@@ -29,11 +29,8 @@
 //! Run: `cargo run -p e65_window_state`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 #[derive(Default)]
@@ -82,7 +79,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _), // <-- rides along into WM_NCCREATE
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // If WM_NCCREATE rejected creation (it can!), CreateWindowExW
         // returns null WITHOUT ever sending WM_NCDESTROY — the state would
@@ -114,7 +112,12 @@ fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             // ---- The very first message --------------------------------
@@ -203,11 +206,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     r.top += 20 + i as i32 * 28;
                     let mut wide = to_wide(line);
                     let wide_len = wide.len() - 1; // drop the NUL from the length
-                    DrawTextW(
-                        hdc,&mut wide[..wide_len],
-                        &mut r,
-                        DT_LEFT | DT_SINGLELINE,
-                    );
+                    DrawTextW(hdc, &mut wide[..wide_len], &mut r, DT_LEFT | DT_SINGLELINE);
                 }
 
                 _ = EndPaint(hwnd, &ps);

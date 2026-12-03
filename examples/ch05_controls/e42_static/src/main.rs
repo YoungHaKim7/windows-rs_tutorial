@@ -15,12 +15,8 @@
 //! Run: `cargo run -p e42_static`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::SystemServices::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::System::SystemServices::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 fn main() {
@@ -51,7 +47,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // ---- The child factory ----------------------------------------------
         // One helper so the SS_* style is the only thing that varies. Note
@@ -89,15 +86,7 @@ fn main() {
         _ = mk_static(SS_SUNKEN.0, w!(""), 0, 210, 72, 150, 40);
         // The everyday "sunken box" is often SS_SUNKEN combined with the
         // WS_EX_CLIENTEDGE extended style — heavier, edit-control-like border.
-        _ = mk_static(
-            SS_SUNKEN,
-            w!(""),
-            WS_EX_CLIENTEDGE,
-            380,
-            20,
-            150,
-            40,
-        );
+        _ = mk_static(SS_SUNKEN, w!(""), WS_EX_CLIENTEDGE, 380, 20, 150, 40);
 
         // Captions naming each frame — STATICs captioning STATICs.
         _ = mk_static(SS_LEFT.0, w!("SS_ETCHEDFRAME"), 0, 210, 66, 150, 18);
@@ -135,7 +124,12 @@ fn main() {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_LBUTTONDOWN => {

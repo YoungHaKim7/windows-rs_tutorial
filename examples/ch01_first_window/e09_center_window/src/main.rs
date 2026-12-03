@@ -18,11 +18,8 @@
 //! Run: `cargo run -p e09_center_window`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const WIDTH: i32 = 480;
@@ -67,7 +64,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -77,7 +75,12 @@ fn main() {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_PAINT => {
@@ -111,7 +114,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 // DT_WORDBREAK: wrap at the rect edges.
                 let text_len = text.len() - 1; // drop the NUL from the length
                 DrawTextW(
-                    hdc,&mut text[..text_len],
+                    hdc,
+                    &mut text[..text_len],
                     &mut rect,
                     DT_WORDBREAK | DT_NOCLIP,
                 );

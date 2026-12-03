@@ -28,12 +28,8 @@
 //! Run: `cargo run -p e70_splitter_window`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Private "the splitter moved" message (WM_APP range = app-defined).
@@ -95,7 +91,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         if hwnd.is_invalid() {
             drop(Box::from_raw(state));
         }
@@ -167,7 +164,12 @@ unsafe fn layout(hwnd: HWND) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCCREATE => {
@@ -201,7 +203,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(1001usize as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
                 let right = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
                     w!("EDIT"),
@@ -215,7 +218,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(1003usize as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
 
                 let splitter = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
@@ -230,7 +234,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     Some(HMENU(1002usize as _)),
                     Some(instance.into()),
                     None,
-                ).expect("CreateWindowExW failed");
+                )
+                .expect("CreateWindowExW failed");
                 let _ = splitter;
 
                 // Content for the panes (EDIT wants CRLF line breaks).
@@ -320,7 +325,7 @@ unsafe extern "system" fn splitter_wndproc(
                         // Hand the request to the parent — SEND, not POST:
                         // layout lands synchronously, so the panes track
                         // the cursor with no lag or queue pile-up.
-                        SendMessageW(parent, WM_APP_SPLIT as u32,Some(WPARAM(pt.x)),None);
+                        SendMessageW(parent, WM_APP_SPLIT as u32, Some(WPARAM(pt.x)), None);
                     }
                 }
                 LRESULT(0)

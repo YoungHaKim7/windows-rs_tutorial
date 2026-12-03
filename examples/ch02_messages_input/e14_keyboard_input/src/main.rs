@@ -17,12 +17,8 @@
 //! Run: `cargo run -p e14_keyboard_input`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Rolling log of recent key events, newest last.
@@ -59,7 +55,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -102,11 +99,15 @@ fn vk_name(vk: VIRTUAL_KEY) -> String {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -161,9 +162,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 LRESULT(0)
             }
             WM_KEYUP => {
-                state
-                    .log
-                    .push(format!("WM_KEYUP     {}", vk_name(VIRTUAL_KEY(wparam.0 as u16))));
+                state.log.push(format!(
+                    "WM_KEYUP     {}",
+                    vk_name(VIRTUAL_KEY(wparam.0 as u16))
+                ));
                 if state.log.len() > 12 {
                     state.log.remove(0);
                 }
@@ -193,14 +195,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     20,
                     0,
                     0,
-                    0,FW_NORMAL.0,
+                    0,
+                    FW_NORMAL.0,
                     0,
                     0,
                     0,
                     DEFAULT_CHARSET,
                     OUT_DEFAULT_PRECIS,
                     CLIP_DEFAULT_PRECIS,
-                    CLEARTYPE_QUALITY,(DEFAULT_PITCH.0 | FF_MODERN.0) as u32,
+                    CLEARTYPE_QUALITY,
+                    (DEFAULT_PITCH.0 | FF_MODERN.0) as u32,
                     w!("Consolas"),
                 );
                 let old_font = SelectObject(hdc, font.into());

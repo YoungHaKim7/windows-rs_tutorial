@@ -19,11 +19,8 @@
 //! Run: `cargo run -p e33_menu_bar`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 fn main() {
@@ -54,7 +51,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // ---- Build the menu bar --------------------------------------
         // The bar itself: a horizontal container that owns nothing.
@@ -65,9 +63,9 @@ fn main() {
         let file_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         _ = AppendMenuW(
             file_menu,
-            MF_STRING, // a plain text item
-            1001,             // the id we will read back in WM_COMMAND
-            w!("E&xit"),      // &x = Alt,F then X works from the keyboard
+            MF_STRING,   // a plain text item
+            1001,        // the id we will read back in WM_COMMAND
+            w!("E&xit"), // &x = Alt,F then X works from the keyboard
         );
 
         let help_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
@@ -76,8 +74,8 @@ fn main() {
         // Append the drop-downs to the bar. Note the role swap versus the
         // items above: for a submenu, id slot carries the CHILD HMENU and
         // the string slot carries the label — that is what MF_POPUP means.
-        _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
-        _ = AppendMenuW(bar, MF_POPUP,help_menu.0 as usize, w!("&Help"));
+        _ = AppendMenuW(bar, MF_POPUP, file_menu.0 as usize, w!("&File"));
+        _ = AppendMenuW(bar, MF_POPUP, help_menu.0 as usize, w!("&Help"));
 
         // Attach: the bar appears under the title bar immediately (Windows
         // also takes ownership of drawing, keyboard navigation, Alt
@@ -98,11 +96,15 @@ fn main() {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_COMMAND => {

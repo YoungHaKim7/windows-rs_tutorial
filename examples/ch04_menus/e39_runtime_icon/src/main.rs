@@ -29,11 +29,8 @@
 //! Run: `cargo run -p e39_runtime_icon`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const SIZE: i32 = 32; // icon dimensions (px)
@@ -153,7 +150,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -166,8 +164,18 @@ fn main() {
         // for both — a real app would provide 16×16 and 32/48×48.
         // WM_SETICON does NOT transfer ownership: we still destroy it in
         // WM_DESTROY.
-        _ = SendMessageW(hwnd, WM_SETICON,Some(WPARAM(ICON_SMALL as usize)),Some(LPARAM(icon as isize)));
-        _ = SendMessageW(hwnd, WM_SETICON,Some(WPARAM(ICON_BIG as usize)),Some(LPARAM(icon as isize)));
+        _ = SendMessageW(
+            hwnd,
+            WM_SETICON,
+            Some(WPARAM(ICON_SMALL as usize)),
+            Some(LPARAM(icon as isize)),
+        );
+        _ = SendMessageW(
+            hwnd,
+            WM_SETICON,
+            Some(WPARAM(ICON_BIG as usize)),
+            Some(LPARAM(icon as isize)),
+        );
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -185,15 +193,19 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -234,11 +246,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0x30, 0x30, 0x30));
                 let caption = to_wide("the title-bar icon, magnified 8× — same icon_pixel() data");
-                _ = TextOutW(
-                    hdc,
-                    12,
-                    rc.bottom - 30,&caption[..caption.len() - 1],
-                );
+                _ = TextOutW(hdc, 12, rc.bottom - 30, &caption[..caption.len() - 1]);
 
                 _ = EndPaint(hwnd, &ps);
                 LRESULT(0)

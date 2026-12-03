@@ -24,12 +24,8 @@
 //! Run: `cargo run -p e28_scrollbars`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// The virtual document is far bigger than any window.
@@ -76,7 +72,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -97,8 +94,7 @@ unsafe fn state_of(hwnd: HWND) -> Option<&'static mut State> {
 }
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
-        COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
-
+    COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
 fn to_wide(value: &str) -> Vec<u16> {
@@ -194,7 +190,12 @@ unsafe fn on_scroll(hwnd: HWND, bar: SCROLLBAR_CONSTANTS, code: SCROLLBAR_COMMAN
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -311,11 +312,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 _ = SelectObject(hdc, GetStockObject(BLACK_BRUSH));
                 _ = DeleteObject(brush.into());
                 let wide = to_wide("corner marker @ (1800,1200)");
-                _ = TextOutW(
-                    hdc,
-                    1740 + ox,
-                    1290 + oy,&wide[..wide.len() - 1],
-                );
+                _ = TextOutW(hdc, 1740 + ox, 1290 + oy, &wide[..wide.len() - 1]);
 
                 _ = EndPaint(hwnd, &ps);
                 LRESULT(0)

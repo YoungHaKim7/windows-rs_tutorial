@@ -24,12 +24,8 @@
 //! Run: `cargo run -p e92_system_info`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::SystemInformation::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 fn main() {
@@ -60,7 +56,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -148,7 +145,12 @@ fn gather_rows() -> Vec<(String, String)> {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_PAINT => {
@@ -172,32 +174,26 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                             20,
                             0,
                             0,
-                            0,FW_SEMIBOLD.0,
+                            0,
+                            FW_SEMIBOLD.0,
                             0,
                             0,
                             0,
                             DEFAULT_CHARSET,
                             OUT_DEFAULT_PRECIS,
                             CLIP_DEFAULT_PRECIS,
-                            DEFAULT_QUALITY,(DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
+                            DEFAULT_QUALITY,
+                            (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
                             w!("Segoe UI"),
                         );
                         let old = SelectObject(hdc, font.into());
                         let wide = to_wide(text);
-                        _ = TextOutW(
-                            hdc,
-                            x,
-                            *y,&wide[..wide.len() - 1],
-                        );
+                        _ = TextOutW(hdc, x, *y, &wide[..wide.len() - 1]);
                         SelectObject(hdc, old);
                         _ = DeleteObject(font.into());
                     } else {
                         let wide = to_wide(text);
-                        _ = TextOutW(
-                            hdc,
-                            x,
-                            *y,&wide[..wide.len() - 1],
-                        );
+                        _ = TextOutW(hdc, x, *y, &wide[..wide.len() - 1]);
                     }
                     *y += 28;
                 };

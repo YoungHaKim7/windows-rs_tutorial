@@ -19,11 +19,8 @@
 //! Run: `cargo run -p e48_listbox`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Control id of the listbox (WM_COMMAND's LOWORD).
@@ -77,7 +74,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -103,16 +101,22 @@ fn main() {
             Some(HMENU(IDC_LIST as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         for item in ITEMS {
             let wide = to_wide(item);
-            SendMessageW(list, LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)));
+            SendMessageW(
+                list,
+                LB_ADDSTRING,
+                None,
+                Some(LPARAM(wide.as_ptr() as isize)),
+            );
         }
         // Preselect entry 0. Note for later: this does NOT trigger
         // LBN_SELCHANGE — programmatic changes never notify, so update any
         // dependent state yourself right next to the call.
-        SendMessageW(list, LB_SETCURSEL,None,None);
+        SendMessageW(list, LB_SETCURSEL, None, None);
         if let Some(s) = state_of(hwnd) {
             s.selected = ITEMS[0].to_string();
         }
@@ -141,21 +145,28 @@ fn to_wide(value: &str) -> Vec<u16> {
 /// index, then length, then buffer.
 unsafe fn selected_text(list: HWND) -> Option<String> {
     unsafe {
-        let index = SendMessageW(list, LB_GETCURSEL,None,None).0 as i32;
+        let index = SendMessageW(list, LB_GETCURSEL, None, None).0 as i32;
         if index < 0 {
             return None; // LB_ERR: no selection
         }
-        let len = SendMessageW(list, LB_GETTEXTLEN,Some(WPARAM(index as usize)),None).0 as i32;
+        let len = SendMessageW(list, LB_GETTEXTLEN, Some(WPARAM(index as usize)), None).0 as i32;
         let mut buf = vec![0u16; len as usize + 1];
         SendMessageW(
             list,
-            LB_GETTEXT,Some(WPARAM(index as usize)),Some(LPARAM(buf.as_mut_ptr() as isize)),
+            LB_GETTEXT,
+            Some(WPARAM(index as usize)),
+            Some(LPARAM(buf.as_mut_ptr() as isize)),
         );
         Some(String::from_utf16_lossy(&buf[..len.max(0) as usize]))
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -221,7 +232,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 _ = TextOutW(
                     hdc,
                     20,
-                    286,&wide[..wide.len() - 1], // minus the null terminator
+                    286,
+                    &wide[..wide.len() - 1], // minus the null terminator
                 );
                 _ = SetBkMode(hdc, OPAQUE);
 

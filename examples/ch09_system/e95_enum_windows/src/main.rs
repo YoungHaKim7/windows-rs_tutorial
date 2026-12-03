@@ -30,11 +30,8 @@
 //! Run: `cargo run -p e95_enum_windows`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_LIST: i32 = 1001;
@@ -76,7 +73,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -97,7 +95,8 @@ fn main() {
             Some(HMENU(IDC_LIST as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let refresh = CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -112,7 +111,8 @@ fn main() {
             Some(HMENU(IDC_REFRESH as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_list = list;
@@ -146,7 +146,7 @@ unsafe fn window_title(hwnd: HWND) -> Option<String> {
             return None;
         }
         let mut buf = vec![0u16; len as usize + 1]; // room for the NUL
-        let copied = GetWindowTextW(hwnd,&mut buf);
+        let copied = GetWindowTextW(hwnd, &mut buf);
         if copied <= 0 {
             return None;
         }
@@ -190,13 +190,15 @@ unsafe fn refresh_list(hwnd: HWND) {
 
         // Rebuild the control: clear both sides, then re-add row by row.
         // LB_ADDSTRING wants the string pointer in LPARAM.
-        SendMessageW(state.hwnd_list, LB_RESETCONTENT,None,None);
+        SendMessageW(state.hwnd_list, LB_RESETCONTENT, None, None);
         state.windows.clear();
         for (hwnd_found, title) in &found {
             let wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
             SendMessageW(
                 state.hwnd_list,
-                LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)),
+                LB_ADDSTRING,
+                None,
+                Some(LPARAM(wide.as_ptr() as isize)),
             );
             state.windows.push(*hwnd_found);
         }
@@ -211,7 +213,12 @@ unsafe fn refresh_list(hwnd: HWND) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -229,7 +236,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     }
                     (IDC_LIST, LBN_DBLCLK) => {
                         // Which row? Our parallel Vec<HWND> holds the answer.
-                        let sel = SendMessageW(state.hwnd_list, LB_GETCURSEL,None,None).0 as i32;
+                        let sel = SendMessageW(state.hwnd_list, LB_GETCURSEL, None, None).0 as i32;
                         if sel != LB_ERR && (sel as usize) < state.windows.len() {
                             let target = state.windows[sel as usize];
 

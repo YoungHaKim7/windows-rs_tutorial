@@ -17,12 +17,8 @@
 use std::iter::once;
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::System::SystemInformation::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::System::SystemInformation::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 fn main() {
@@ -63,7 +59,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -73,7 +70,12 @@ fn main() {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_LBUTTONDOWN => {
@@ -93,7 +95,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                 // a buffer you allocate. Then reinterpret the UTF-16.
                 let len = GetWindowTextLengthW(hwnd);
                 let mut buffer = vec![0u16; (len + 1) as usize]; // +1 for NUL
-                let copied = GetWindowTextW(hwnd,&mut buffer);
+                let copied = GetWindowTextW(hwnd, &mut buffer);
                 let text = String::from_utf16_lossy(&buffer[..copied as usize]);
                 println!("Read back from the title bar: {text:?}");
                 LRESULT(0)

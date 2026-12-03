@@ -27,11 +27,8 @@
 //! Run: `cargo run -p e67_custom_control`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// The control's class name — what a consumer passes to CreateWindowExW,
@@ -109,7 +106,8 @@ fn main() {
             None,
             Some(instance.into()),
             Some(state as *const _),
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -186,7 +184,8 @@ unsafe extern "system" fn main_wndproc(
                         Some(HMENU(id as _)), // control id (fake-HMENU trick)
                         Some(instance.into()),
                         None,
-                    ).expect("CreateWindowExW failed");
+                    )
+                    .expect("CreateWindowExW failed");
                     // Seed the tile's color from its control id — a cheap
                     // per-instance parameter with no lpparam plumbing.
                     SetWindowLongPtrW(tile, GWLP_USERDATA, (i % TILE_COLORS.len()) as isize);
@@ -243,7 +242,8 @@ unsafe extern "system" fn main_wndproc(
                     let mut wide = to_wide(&state.last_report);
                     let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
-                        hdc,&mut wide[..wide_len],
+                        hdc,
+                        &mut wide[..wide_len],
                         &mut r,
                         DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                     );
@@ -316,7 +316,12 @@ unsafe extern "system" fn tile_wndproc(
                 //   lparam = control hwnd
                 let id = GetWindowLongPtrW(hwnd, GWLP_ID) as usize & 0xffff;
                 let packed = id | ((TILE_CLICKED as usize & 0xffff) << 16);
-                _ = SendMessageW(parent, WM_COMMAND,Some(WPARAM(packed)),Some(LPARAM(hwnd.0 as isize)));
+                _ = SendMessageW(
+                    parent,
+                    WM_COMMAND,
+                    Some(WPARAM(packed)),
+                    Some(LPARAM(hwnd.0 as isize)),
+                );
 
                 // WM_PARENTNOTIFY is the other direction parents can
                 // listen on; we deliberately use WM_COMMAND because it is

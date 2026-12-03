@@ -19,12 +19,8 @@
 //! Run: `cargo run -p e15_keyboard_focus`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const TEXT_X: i32 = 32; // where the text line starts
@@ -66,7 +62,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -103,16 +100,18 @@ unsafe fn text_width(hwnd: HWND, text: &str) -> i32 {
         let hdc = GetDC(Some(hwnd));
         let wide: Vec<u16> = text.encode_utf16().collect();
         let mut size = SIZE::default();
-        _ = GetTextExtentPoint32W(
-            hdc,&wide[..wide.len() - 1],
-            &mut size,
-        );
+        _ = GetTextExtentPoint32W(hdc, &wide[..wide.len() - 1], &mut size);
         ReleaseDC(Some(hwnd), hdc);
         size.cx
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);

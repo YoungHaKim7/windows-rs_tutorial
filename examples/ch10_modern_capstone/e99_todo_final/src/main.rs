@@ -34,15 +34,9 @@
 //! Run: `cargo run -p e99_todo_final`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Dwm::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::Shell::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Dwm::*, Win32::Graphics::Gdi::*,
+    Win32::System::LibraryLoader::*, Win32::UI::Controls::*, Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::Shell::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 // ---- ids -------------------------------------------------------------------
@@ -119,12 +113,7 @@ fn main() {
             w!("&Delete selected\tDel"),
         );
         _ = AppendMenuW(todo_menu, MF_SEPARATOR, 0, w!(""));
-        _ = AppendMenuW(
-            todo_menu,
-            MF_STRING,
-            IDM_SAVE as usize,
-            w!("&Save\tCtrl+S"),
-        );
+        _ = AppendMenuW(todo_menu, MF_STRING, IDM_SAVE as usize, w!("&Save\tCtrl+S"));
 
         let view_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
         // Checkable item: state lives in the menu itself (e35); MF_CHECKED
@@ -137,17 +126,12 @@ fn main() {
         );
 
         let help_menu = CreatePopupMenu().expect("CreatePopupMenu failed");
-        _ = AppendMenuW(
-            help_menu,
-            MF_STRING,
-            IDM_ABOUT as usize,
-            w!("&About..."),
-        );
+        _ = AppendMenuW(help_menu, MF_STRING, IDM_ABOUT as usize, w!("&About..."));
 
-        _ = AppendMenuW(bar, MF_POPUP,file_menu.0 as usize, w!("&File"));
-        _ = AppendMenuW(bar, MF_POPUP,todo_menu.0 as usize, w!("&Todo"));
-        _ = AppendMenuW(bar, MF_POPUP,view_menu.0 as usize, w!("&View"));
-        _ = AppendMenuW(bar, MF_POPUP,help_menu.0 as usize, w!("&Help"));
+        _ = AppendMenuW(bar, MF_POPUP, file_menu.0 as usize, w!("&File"));
+        _ = AppendMenuW(bar, MF_POPUP, todo_menu.0 as usize, w!("&Todo"));
+        _ = AppendMenuW(bar, MF_POPUP, view_menu.0 as usize, w!("&View"));
+        _ = AppendMenuW(bar, MF_POPUP, help_menu.0 as usize, w!("&Help"));
 
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -162,7 +146,8 @@ fn main() {
             Some(bar),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::new(State {
             todos: load_todos(),
@@ -186,7 +171,8 @@ fn main() {
             Some(HMENU(IDC_ENTRY as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // BS_DEFPUSHBUTTON: with IsDialogMessageW in the loop, pressing
         // Enter anywhere in the window clicks THIS button.
@@ -203,13 +189,20 @@ fn main() {
             Some(HMENU(IDC_ADD as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let list = CreateWindowExW(
             WS_EX_CLIENTEDGE,
             w!("LISTBOX"),
             w!(""),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | LBS_NOTIFY as u32 | LBS_NOINTEGRALHEIGHT as u32 | WS_VSCROLL.0),
+            WINDOW_STYLE(
+                WS_CHILD.0
+                    | WS_VISIBLE.0
+                    | LBS_NOTIFY as u32
+                    | LBS_NOINTEGRALHEIGHT as u32
+                    | WS_VSCROLL.0,
+            ),
             10,
             48,
             520,
@@ -218,7 +211,8 @@ fn main() {
             Some(HMENU(IDC_LIST as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let status = CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -233,7 +227,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_entry = entry;
@@ -263,7 +258,8 @@ fn main() {
                 cmd: IDM_SAVE as u16,
             },
         ];
-        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32).expect("CreateAcceleratorTableW failed");
+        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32)
+            .expect("CreateAcceleratorTableW failed");
         debug_assert!(!haccel.is_invalid());
 
         // ---- Tray icon ----------------------------------------------------
@@ -334,13 +330,15 @@ fn save_todos(todos: &[(String, bool)]) {
 /// default listbox font renders it identically everywhere.
 unsafe fn refresh_list(state: &mut State) {
     unsafe {
-        SendMessageW(state.hwnd_list, LB_RESETCONTENT,None,None);
+        SendMessageW(state.hwnd_list, LB_RESETCONTENT, None, None);
         for (text, done) in &state.todos {
             let row = format!("{} {}", if *done { "[x]" } else { "[ ]" }, text);
             let wide: Vec<u16> = row.encode_utf16().chain(std::iter::once(0)).collect();
             SendMessageW(
                 state.hwnd_list,
-                LB_ADDSTRING,None,Some(LPARAM(wide.as_ptr() as isize)),
+                LB_ADDSTRING,
+                None,
+                Some(LPARAM(wide.as_ptr() as isize)),
             );
         }
     }
@@ -356,7 +354,9 @@ unsafe fn refresh_status(state: &mut State) {
         let widths = [rect.right - 240i32, -1];
         SendMessageW(
             state.hwnd_status,
-            SB_SETPARTS,Some(WPARAM(2)),Some(LPARAM(widths.as_ptr() as isize)),
+            SB_SETPARTS,
+            Some(WPARAM(2)),
+            Some(LPARAM(widths.as_ptr() as isize)),
         );
 
         let done = state.todos.iter().filter(|(_, d)| *d).count();
@@ -370,14 +370,18 @@ unsafe fn refresh_status(state: &mut State) {
         let wide: Vec<u16> = part0.encode_utf16().chain(std::iter::once(0)).collect();
         SendMessageW(
             state.hwnd_status,
-            SB_SETTEXTW,None,Some(LPARAM(wide.as_ptr() as isize)),
+            SB_SETTEXTW,
+            None,
+            Some(LPARAM(wide.as_ptr() as isize)),
         );
 
         let part1 = "saved to todo.txt next to the exe (Ctrl+S)";
         let wide: Vec<u16> = part1.encode_utf16().chain(std::iter::once(0)).collect();
         SendMessageW(
             state.hwnd_status,
-            (SB_SETTEXTW | 1) as u32,None,Some(LPARAM(wide.as_ptr() as isize)),
+            (SB_SETTEXTW | 1) as u32,
+            None,
+            Some(LPARAM(wide.as_ptr() as isize)),
         );
     }
 }
@@ -408,7 +412,7 @@ unsafe fn layout(hwnd: HWND) {
             rect.bottom - sb_h - 58,
             true,
         );
-        SendMessageW(state.hwnd_status, WM_SIZE,None,None);
+        SendMessageW(state.hwnd_status, WM_SIZE, None, None);
         refresh_status(state);
     }
 }
@@ -467,12 +471,7 @@ unsafe fn tray_delete(hwnd: HWND) {
 unsafe fn show_tray_menu(hwnd: HWND) {
     unsafe {
         let menu = CreatePopupMenu().expect("CreatePopupMenu failed");
-        _ = AppendMenuW(
-            menu,
-            MF_STRING,
-            IDM_TRAY_RESTORE as usize,
-            w!("&Restore"),
-        );
+        _ = AppendMenuW(menu, MF_STRING, IDM_TRAY_RESTORE as usize, w!("&Restore"));
         _ = AppendMenuW(menu, MF_STRING, IDM_TRAY_EXIT as usize, w!("E&xit"));
 
         // The two-step dismissal dance (documented since Windows 95):
@@ -485,7 +484,7 @@ unsafe fn show_tray_menu(hwnd: HWND) {
         _ = TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, None, hwnd, None);
         // ...and a WM_NULL right after, to force the taskbar thread to
         // notice the foreground change (KB Q135788, still true today).
-        _ = PostMessageW(Some(hwnd), WM_NULL,WPARAM(0),LPARAM(0));
+        _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
         _ = DestroyMenu(menu);
     }
 }
@@ -499,9 +498,7 @@ unsafe fn add_todo(state: &mut State) {
             return; // nothing typed: ignore quietly
         }
         let mut buf = vec![0u16; len as usize + 1];
-        let copied = GetWindowTextW(
-            state.hwnd_entry,&mut buf,
-        );
+        let copied = GetWindowTextW(state.hwnd_entry, &mut buf);
         buf.truncate(copied as usize);
         state.todos.push((String::from_utf16_lossy(&buf), false));
 
@@ -514,12 +511,17 @@ unsafe fn add_todo(state: &mut State) {
 
 unsafe fn toggle_selected(state: &mut State) {
     unsafe {
-        let sel = SendMessageW(state.hwnd_list, LB_GETCURSEL,None,None).0 as i32;
+        let sel = SendMessageW(state.hwnd_list, LB_GETCURSEL, None, None).0 as i32;
         if sel != LB_ERR && (sel as usize) < state.todos.len() {
             state.todos[sel as usize].1 = !state.todos[sel as usize].1;
             refresh_list(state);
             // Keep the selection on the toggled row (it just moved content).
-            SendMessageW(state.hwnd_list, LB_SETCURSEL,Some(WPARAM(sel as usize)),None);
+            SendMessageW(
+                state.hwnd_list,
+                LB_SETCURSEL,
+                Some(WPARAM(sel as usize)),
+                None,
+            );
             refresh_status(state);
         }
     }
@@ -527,7 +529,7 @@ unsafe fn toggle_selected(state: &mut State) {
 
 unsafe fn delete_selected(state: &mut State) {
     unsafe {
-        let sel = SendMessageW(state.hwnd_list, LB_GETCURSEL,None,None).0 as i32;
+        let sel = SendMessageW(state.hwnd_list, LB_GETCURSEL, None, None).0 as i32;
         if sel != LB_ERR && (sel as usize) < state.todos.len() {
             state.todos.remove(sel as usize);
             refresh_list(state);
@@ -538,7 +540,12 @@ unsafe fn delete_selected(state: &mut State) {
 
 // ---- wndproc ---------------------------------------------------------------
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);

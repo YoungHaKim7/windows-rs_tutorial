@@ -18,12 +18,8 @@
 //! Run: `cargo run -p e17_hit_testing`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Input::KeyboardAndMouse::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const CAPTION_HEIGHT: i32 = 40; // our hand-painted title strip
@@ -59,7 +55,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -84,7 +81,12 @@ unsafe fn in_close_box(hwnd: HWND, x: i32, y: i32) -> bool {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_NCHITTEST => {
@@ -135,7 +137,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
 
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, COLORREF(0x00FF_FFFF)); // white (0x00BBGGRR)
-                _ = TextOutW(hdc, 14, 11,w!("Drag me — I answer HTCAPTION").as_wide());
+                _ = TextOutW(hdc, 14, 11, w!("Drag me — I answer HTCAPTION").as_wide());
 
                 // The close box: a darker patch with an X.
                 let close = RECT {
@@ -145,19 +147,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     bottom: CAPTION_HEIGHT,
                 };
                 FillRect(hdc, &close, GetSysColorBrush(COLOR_WINDOWTEXT));
-                _ = TextOutW(hdc, close.left + 19, 11,w!("X").as_wide());
+                _ = TextOutW(hdc, close.left + 19, 11, w!("X").as_wide());
 
                 // Body text, plus a 1px frame since WS_POPUP has no border.
                 _ = SetTextColor(hdc, COLORREF(0x0000_0000));
                 _ = TextOutW(
                     hdc,
                     14,
-                    CAPTION_HEIGHT + 20,w!("The area below the strip answers HTCLIENT: no dragging here.").as_wide(),
+                    CAPTION_HEIGHT + 20,
+                    w!("The area below the strip answers HTCLIENT: no dragging here.").as_wide(),
                 );
                 _ = TextOutW(
                     hdc,
                     14,
-                    CAPTION_HEIGHT + 48,w!("Esc or the X box closes the window.").as_wide(),
+                    CAPTION_HEIGHT + 48,
+                    w!("Esc or the X box closes the window.").as_wide(),
                 );
                 FrameRect(hdc, &rect, GetSysColorBrush(COLOR_WINDOWTEXT));
 

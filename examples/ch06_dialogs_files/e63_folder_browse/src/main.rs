@@ -26,14 +26,9 @@
 //! Run: `cargo run -p e63_folder_browse`
 
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::Com::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Shell::*,
-    Win32::UI::Shell::Common::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::Com::*,
+    Win32::System::LibraryLoader::*, Win32::UI::Shell::Common::*, Win32::UI::Shell::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Main-window button that opens the browse dialog.
@@ -72,7 +67,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
@@ -90,7 +86,8 @@ fn main() {
             Some(HMENU(IDC_BROWSE as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -116,7 +113,12 @@ fn wide_to_string(buf: &[u16]) -> String {
     String::from_utf16_lossy(&buf[..end])
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -181,11 +183,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                     to_wide(&format!("folder: {}", state.folder))
                 };
                 _ = SetBkMode(hdc, TRANSPARENT);
-                _ = TextOutW(
-                    hdc,
-                    20,
-                    90,&text[..text.len() - 1],
-                );
+                _ = TextOutW(hdc, 20, 90, &text[..text.len() - 1]);
                 _ = SetBkMode(hdc, OPAQUE);
                 _ = EndPaint(hwnd, &ps);
                 LRESULT(0)

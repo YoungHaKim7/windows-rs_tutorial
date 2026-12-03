@@ -37,13 +37,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use windows::{
-    Win32::Foundation::*,
-    Win32::Graphics::Gdi::*,
-    Win32::System::LibraryLoader::*,
-    Win32::UI::Controls::*,
-    Win32::UI::Input::KeyboardAndMouse::*,
-    Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::UI::Controls::*, Win32::UI::Input::KeyboardAndMouse::*,
+    Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 const IDC_GENERATE: i32 = 1001;
@@ -106,7 +102,8 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         let state = Box::into_raw(Box::new(State {
             cancel: Arc::new(AtomicBool::new(false)),
@@ -127,7 +124,8 @@ fn main() {
             Some(HMENU(IDC_GENERATE as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
 
         // Cancel starts DISABLED — there is nothing to cancel yet.
         // EnableWindow is the whole button state machine.
@@ -144,7 +142,8 @@ fn main() {
             Some(HMENU(IDC_CANCEL as _)),
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
+        )
+        .expect("CreateWindowExW failed");
         _ = EnableWindow(cancel, false);
 
         let progress = CreateWindowExW(
@@ -160,8 +159,9 @@ fn main() {
             None,
             Some(instance.into()),
             None,
-        ).expect("CreateWindowExW failed");
-        SendMessageW(progress, PBM_SETRANGE32,None,Some(LPARAM(100)));
+        )
+        .expect("CreateWindowExW failed");
+        SendMessageW(progress, PBM_SETRANGE32, None, Some(LPARAM(100)));
 
         if let Some(s) = state_of(hwnd) {
             s.hwnd_generate = generate;
@@ -215,16 +215,31 @@ fn start_work(hwnd: HWND, cancel: Arc<AtomicBool>) {
                 // the message simply waits in its queue. Never SendMessageW
                 // from a worker — that BLOCKS until the UI thread answers.
                 let percent = step * 100 / CHUNKS;
-                _ = PostMessageW(Some(hwnd), WM_APP_PROGRESS as u32,WPARAM(percent as usize),LPARAM(0));
+                _ = PostMessageW(
+                    Some(hwnd),
+                    WM_APP_PROGRESS as u32,
+                    WPARAM(percent as usize),
+                    LPARAM(0),
+                );
             }
 
             // Mailbox drop #2: finished (or cancelled — wparam says which).
-            _ = PostMessageW(Some(hwnd), WM_APP_DONE as u32,WPARAM(cancelled as usize),LPARAM(0));
+            _ = PostMessageW(
+                Some(hwnd),
+                WM_APP_DONE as u32,
+                WPARAM(cancelled as usize),
+                LPARAM(0),
+            );
         }
     });
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         let Some(state) = state_of(hwnd) else {
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -240,7 +255,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         state.cancel = Arc::new(AtomicBool::new(false));
                         _ = EnableWindow(state.hwnd_generate, false);
                         _ = EnableWindow(state.hwnd_cancel, true);
-                        SendMessageW(state.hwnd_progress, PBM_SETPOS,None,None);
+                        SendMessageW(state.hwnd_progress, PBM_SETPOS, None, None);
                         _ = SetWindowTextW(hwnd, w!("e94 · Worker Thread — working..."));
                         start_work(hwnd, Arc::clone(&state.cancel));
                         LRESULT(0)
@@ -261,7 +276,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             // ---- legal to touch windows again. That's the whole trick.
             WM_APP_PROGRESS => {
                 let percent = wparam.0 as i32;
-                SendMessageW(state.hwnd_progress, PBM_SETPOS,Some(WPARAM(percent as usize)),None);
+                SendMessageW(
+                    state.hwnd_progress,
+                    PBM_SETPOS,
+                    Some(WPARAM(percent as usize)),
+                    None,
+                );
                 _ = SetWindowTextW(
                     hwnd,
                     &HSTRING::from(format!("e94 · Worker Thread — {percent}%")),
