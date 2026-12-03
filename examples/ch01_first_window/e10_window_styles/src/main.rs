@@ -36,7 +36,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e10_class"),
             w!("e10 · Window Styles"),
@@ -100,7 +100,7 @@ unsafe extern "system" fn wndproc(
                             WS_SYSMENU,
                         ][(wparam.0 as u8 - b'1') as usize];
                         let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-                        apply_style(hwnd, style ^ bit as u32); // XOR = toggle
+                        apply_style(hwnd, style ^ bit.0); // XOR = toggle
                         LRESULT(0)
                     }
                     'T' | 't' => {

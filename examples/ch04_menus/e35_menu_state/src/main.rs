@@ -108,7 +108,7 @@ fn main() {
             ID_SMALL as u32,  // first id of the group
             ID_LARGE as u32,  // last id of the group
             ID_MEDIUM as u32, // the one that gets the ●
-            MF_BYCOMMAND,
+            MF_BYCOMMAND.0,
         );
         _ = EnableMenuItem(format, ID_UNDERLINE as u32, MF_BYCOMMAND | MF_GRAYED);
 
@@ -192,12 +192,12 @@ unsafe extern "system" fn wndproc(
                         _ = EnableMenuItem(
                             state.format_menu,
                             ID_UNDERLINE as u32,
-                            (MF_BYCOMMAND
+                            MF_BYCOMMAND
                                 | if state.underline_allowed {
                                     MF_ENABLED
                                 } else {
                                     MF_GRAYED
-                                }) as u32,
+                                },
                         );
                         // Disabling also means: forget any underline the
                         // user had set while it was allowed.
@@ -227,7 +227,11 @@ unsafe extern "system" fn wndproc(
                     0,
                     0,
                     0,
-                    if state.bold { FW_BOLD.0 } else { FW_NORMAL.0 },
+                    if state.bold {
+                        FW_BOLD.0 as i32
+                    } else {
+                        FW_NORMAL.0 as i32
+                    },
                     state.italic as u32,    // BOOL-ish: 1 = italic
                     state.underline as u32, // 1 = underline
                     0,                      // strikeout
@@ -253,7 +257,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     0,
                     0,
-                    FW_NORMAL.0,
+                    FW_NORMAL.0 as i32,
                     0,
                     0,
                     0,

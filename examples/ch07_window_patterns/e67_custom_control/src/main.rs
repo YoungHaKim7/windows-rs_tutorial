@@ -43,10 +43,10 @@ const TILE_CLICKED: i32 = 0x8000;
 
 /// Palette the tile cycles through. COLORREF layout is 0x00BBGGRR.
 const TILE_COLORS: [COLORREF; 4] = [
-    0x0000_00C0, // red
-    0x00C0_0000, // blue
-    0x00C0_C000, // green
-    0x0000_80FF, // orange
+    COLORREF(0x0000_00C0), // red
+    COLORREF(0x00C0_0000), // blue
+    COLORREF(0x00C0_C000), // green
+    COLORREF(0x0000_80FF), // orange
 ];
 
 const TILE_IDS: [i32; 4] = [101, 102, 103, 104];
@@ -93,7 +93,7 @@ fn main() {
         let state = Box::into_raw(Box::new(MainState {
             last_report: "click a tile".to_string(),
         }));
-        let hwnd = CreateWindowExW(
+        let _ = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e67_main"),
             w!("e67 · Custom Control — ColorTile"),
@@ -181,8 +181,8 @@ unsafe extern "system" fn main_wndproc(
                         0,
                         0, // positioned by layout_tiles
                         Some(hwnd),
-                        Some(HMENU(id as _)), // control id (fake-HMENU trick)
-                        Some(instance.into()),
+                        Some(HMENU(*id as *mut _)), // control id (fake-HMENU trick)
+                        Some(instance),
                         None,
                     )
                     .expect("CreateWindowExW failed");
@@ -310,7 +310,7 @@ unsafe extern "system" fn tile_wndproc(
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, next as isize);
                 _ = InvalidateRect(Some(hwnd), None, true);
 
-                let parent = GetParent(hwnd);
+                let parent = GetParent(hwnd).expect("GetParent failed");
                 // Packing, by hand:
                 //   wparam = MAKEWPARAM(control_id, notification)
                 //   lparam = control hwnd

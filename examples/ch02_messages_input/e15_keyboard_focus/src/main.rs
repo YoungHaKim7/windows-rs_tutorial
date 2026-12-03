@@ -182,7 +182,7 @@ unsafe extern "system" fn wndproc(
                 } else {
                     w!("Not focused — click to type")
                 };
-                _ = TextOutW(hdc, 16, 16, status, -1);
+                _ = TextOutW(hdc, 16, 16, status.as_wide());
 
                 let wide = to_wide(&state.text);
                 _ = TextOutW(hdc, TEXT_X, TEXT_Y, &wide[..wide.len() - 1]);

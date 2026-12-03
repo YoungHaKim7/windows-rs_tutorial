@@ -97,7 +97,7 @@ fn main() {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
                 !ptr.is_null() && !(*ptr).hwnd_find.is_invalid()
             };
-            if dialog_open && IsDialogMessageW(find_dialog_of(hwnd), &mut message).0 != 0 {
+            if dialog_open && IsDialogMessageW(find_dialog_of(hwnd), &message).0 != 0 {
                 continue;
             }
             _ = TranslateMessage(&message);
@@ -453,7 +453,7 @@ unsafe extern "system" fn wndproc(
                 let delta = ((wparam.0 >> 16) & 0xffff) as u16 as i16;
                 let code = if delta < 0 { SB_LINEDOWN } else { SB_LINEUP };
                 for _ in 0..3 {
-                    _ = SendMessageW(hwnd, WM_VSCROLL, Some(WPARAM(code)), None);
+                    _ = SendMessageW(hwnd, WM_VSCROLL, Some(WPARAM(code.0 as usize)), None);
                 }
                 LRESULT(0)
             }
@@ -542,7 +542,7 @@ unsafe extern "system" fn wndproc(
                                 template.as_lpcdlgtemplate(),
                                 Some(hwnd),
                                 Some(find_dlgproc),
-                                0,
+                                LPARAM(0),
                             )
                             .expect("CreateDialogIndirectParamW failed");
                             if let Some(state) = state_of(hwnd) {
@@ -607,8 +607,7 @@ unsafe extern "system" fn wndproc(
                                 let pre = to_wide(prefix);
                                 _ = GetTextExtentPoint32W(
                                     hdc,
-                                    PCWSTR::from_raw(pre.as_ptr()),
-                                    pre.len() as i32 - 1, // minus terminator
+                                    &pre[..pre.len() - 1], // minus terminator
                                     &mut size,
                                 );
                                 let mut hit_size = SIZE::default();

@@ -126,7 +126,7 @@ unsafe extern "system" fn wndproc(
                 let detail = if held { " (auto-repeat)" } else { "" };
                 let label = match vk.0 {
                     0x30..=0x39 | 0x41..=0x5A => {
-                        format!("'{}'", vk as u8 as char)
+                        format!("'{}'", vk.0 as u8 as char)
                     }
                     _ => vk_name(vk),
                 };
@@ -196,7 +196,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     0,
                     0,
-                    FW_NORMAL.0,
+                    FW_NORMAL.0 as i32,
                     0,
                     0,
                     0,

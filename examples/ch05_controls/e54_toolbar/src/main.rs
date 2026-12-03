@@ -95,7 +95,7 @@ fn main() {
             WINDOW_EX_STYLE(0),
             TOOLBARCLASSNAMEW,
             w!(""),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | TBSTYLE_FLAT as u32 | TBSTYLE_TOOLTIPS as u32),
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | TBSTYLE_FLAT | TBSTYLE_TOOLTIPS),
             0,
             0,
             0,
@@ -165,7 +165,7 @@ fn main() {
 /// One plain enabled toolbar button: STD_* image + command id.
 const fn tbutton(image: u32, command: i32) -> TBBUTTON {
     TBBUTTON {
-        iBitmap: image,
+        iBitmap: image as i32,
         idCommand: command,
         fsState: TBSTATE_ENABLED as u8,
         fsStyle: BTNS_BUTTON as u8,
@@ -204,7 +204,7 @@ unsafe extern "system" fn wndproc(
             // menu bar existed, its items would land here too — same ids,
             // same arms.
             WM_COMMAND => {
-                let control_id = (wparam.0 & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as i32;
                 let what = match control_id {
                     IDC_FILENEW => "New",
                     IDC_FILEOPEN => "Open",
@@ -225,12 +225,7 @@ unsafe extern "system" fn wndproc(
             // The e53 resize contract: toolbars re-dock on resize only if
             // the parent hands them its WM_SIZE.
             WM_SIZE => {
-                SendMessageW(
-                    state.hwnd_toolbar,
-                    WM_SIZE,
-                    Some(wparam),
-                    Some(LPARAM(lparam as isize)),
-                );
+                SendMessageW(state.hwnd_toolbar, WM_SIZE, Some(wparam), Some(lparam));
                 LRESULT(0)
             }
             WM_PAINT => {

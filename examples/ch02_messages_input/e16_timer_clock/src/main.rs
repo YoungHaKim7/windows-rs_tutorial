@@ -104,8 +104,7 @@ unsafe extern "system" fn wndproc(
                 let hdc = BeginPaint(hwnd, &mut ps);
 
                 // Read the clock NOW — never trust a tick counter.
-                let mut now = SYSTEMTIME::default();
-                GetLocalTime(&mut now);
+                let now = GetLocalTime();
                 let time = format!("{:02}:{:02}:{:02}", now.wHour, now.wMinute, now.wSecond);
                 let date = format!("{:04}-{:02}-{:02}", now.wYear, now.wMonth, now.wDay);
 
@@ -121,7 +120,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     0,
                     0,
-                    FW_BOLD.0,
+                    FW_BOLD.0 as i32,
                     0,
                     0,
                     0,

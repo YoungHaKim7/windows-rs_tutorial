@@ -37,7 +37,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e24_class"),
             w!("e24 · Shape Gallery"),
@@ -130,7 +130,7 @@ unsafe extern "system" fn wndproc(
                                 pt.x = cx + (radius as f64 * angle.cos()) as i32;
                                 pt.y = cy - (radius as f64 * angle.sin()) as i32;
                             }
-                            _ = Polygon(hdc, pts.as_ptr(), pts.len() as i32);
+                            _ = Polygon(hdc, &pts);
                             label("Polygon — 10 points, auto-closed", 8);
                         }
                         // ---- The arc family: one shared bounding box --------

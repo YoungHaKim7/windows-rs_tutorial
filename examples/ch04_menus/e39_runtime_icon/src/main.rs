@@ -100,7 +100,7 @@ unsafe fn build_icon() -> HICON {
         let hbm_mask = CreateBitmap(SIZE, SIZE, 1, 1, Some(mask_bits.as_ptr().cast()));
         debug_assert!(!hbm_color.is_invalid() && !hbm_mask.is_invalid());
 
-        let mut info = ICONINFO {
+        let info = ICONINFO {
             fIcon: BOOL(1), // 1 = icon (0 would make a cursor; then the
             //           hotspots below would matter)
             xHotspot: 0, // cursors only
@@ -109,8 +109,7 @@ unsafe fn build_icon() -> HICON {
             hbmColor: hbm_color,
         };
 
-        let icon = CreateIconIndirect(&mut info);
-        debug_assert!(!icon.is_null());
+        let icon = CreateIconIndirect(&info).expect("CreateIconIndirect failed");
 
         // CreateIconIndirect uses the bitmaps at creation; afterwards the
         // caller still owns them — delete or they leak.
@@ -168,13 +167,13 @@ fn main() {
             hwnd,
             WM_SETICON,
             Some(WPARAM(ICON_SMALL as usize)),
-            Some(LPARAM(icon as isize)),
+            Some(LPARAM(icon.0 as isize)),
         );
         _ = SendMessageW(
             hwnd,
             WM_SETICON,
             Some(WPARAM(ICON_BIG as usize)),
-            Some(LPARAM(icon as isize)),
+            Some(LPARAM(icon.0 as isize)),
         );
 
         let mut message = MSG::default();

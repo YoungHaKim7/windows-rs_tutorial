@@ -58,7 +58,7 @@ fn main() {
         // around the client area on all sides.
         _ = AdjustWindowRect(&mut rect, style, false);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e08_class"),
             w!("e08 · Client Rect — exactly 512 x 512"),

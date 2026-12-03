@@ -51,7 +51,7 @@ fn main() {
         let x = (screen_w - WIDTH) / 2;
         let y = (screen_h - HEIGHT) / 2;
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e09_class"),
             w!("e09 · Center Window"),
@@ -94,7 +94,7 @@ unsafe extern "system" fn wndproc(
 
                 let screen_w = GetSystemMetrics(SM_CXSCREEN);
                 let screen_h = GetSystemMetrics(SM_CYSCREEN);
-                let mut text = HSTRING::from(format!(
+                let mut text: Vec<u16> = format!(
                     "Screen: {screen_w} x {screen_h}\n\
                      Window: ({}, {}) size {} x {}\n\n\
                      Drag me — WM_MOVE keeps this readout fresh.",
@@ -102,7 +102,9 @@ unsafe extern "system" fn wndproc(
                     wr.top,
                     wr.right - wr.left,
                     wr.bottom - wr.top
-                ));
+                )
+                .encode_utf16()
+                .collect();
 
                 let mut rect = RECT::default();
                 _ = GetClientRect(hwnd, &mut rect);
@@ -111,14 +113,9 @@ unsafe extern "system" fn wndproc(
                 rect.right -= 24;
                 rect.bottom -= 24;
 
-                // DT_WORDBREAK: wrap at the rect edges.
-                let text_len = text.len() - 1; // drop the NUL from the length
-                DrawTextW(
-                    hdc,
-                    &mut text[..text_len],
-                    &mut rect,
-                    DT_WORDBREAK | DT_NOCLIP,
-                );
+                // DT_WORDBREAK: wrap at the rect edges. (encode_utf16 adds
+                // no NUL — the slice length is the character count.)
+                DrawTextW(hdc, &mut text, &mut rect, DT_WORDBREAK | DT_NOCLIP);
 
                 _ = EndPaint(hwnd, &ps);
                 LRESULT(0)

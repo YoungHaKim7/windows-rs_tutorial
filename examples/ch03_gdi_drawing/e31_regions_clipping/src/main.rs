@@ -42,7 +42,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e31_class"),
             w!("e31 · Regions — CombineRgn set operations as clip shapes"),
@@ -137,7 +137,7 @@ unsafe extern "system" fn wndproc(
                 // covering the left 3/4 and an ellipse covering the right
                 // 3/4 — they overlap in the middle, which is where the
                 // four set operations visibly disagree.
-                let modes: [(&str, i32); 4] = [
+                let modes: [(&str, RGN_COMBINE_MODE); 4] = [
                     ("RGN_AND — intersection", RGN_AND),
                     ("RGN_OR — union", RGN_OR),
                     ("RGN_DIFF — rect minus ellipse", RGN_DIFF),

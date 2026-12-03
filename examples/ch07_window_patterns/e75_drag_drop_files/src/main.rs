@@ -134,7 +134,7 @@ unsafe extern "system" fn wndproc(
                 // Query 1 — the count: index 0xFFFFFFFF means "no file,
                 // just tell me how many". (The C docs spell it
                 // 0xFFFFFFFF; any i32::MAX-style sentinel works the same.)
-                let count = DragQueryFileW(hdrop, u32::MAX, None, 0);
+                let count = DragQueryFileW(hdrop, u32::MAX, None);
 
                 let mut paths = Vec::with_capacity(count as usize);
                 for i in 0..count {
@@ -142,12 +142,11 @@ unsafe extern "system" fn wndproc(
                     // terminator. Passing no buffer turns the call into a
                     // size query (the same trick GetTextExtent-family
                     // APIs use).
-                    let len = DragQueryFileW(hdrop, i, None, 0) as usize;
+                    let len = DragQueryFileW(hdrop, i, None) as usize;
 
                     // Query 3 — the path itself, into a len+1 buffer.
                     let mut buf = vec![0u16; len + 1];
-                    let copied =
-                        DragQueryFileW(hdrop, i, Some(PWSTR(buf.as_mut_ptr())), buf.len() as u32);
+                    let copied = DragQueryFileW(hdrop, i, Some(&mut buf));
                     debug_assert!(copied as usize == len);
 
                     let end = buf.iter().position(|&u| u == 0).unwrap_or(buf.len());

@@ -71,7 +71,7 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
-        let pick = CreateWindowExW(
+        let _pick = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Pick color..."),
@@ -159,7 +159,7 @@ unsafe extern "system" fn wndproc(
                 // on any background.
                 let text = to_wide(&format!(
                     "background = COLORREF 0x{:06X} — pick again",
-                    state.background
+                    state.background.0
                 ));
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = TextOutW(hdc, 20, 70, &text[..text.len() - 1]);

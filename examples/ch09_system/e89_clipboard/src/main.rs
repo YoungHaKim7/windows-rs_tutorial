@@ -98,7 +98,7 @@ fn main() {
         )
         .expect("CreateWindowExW failed");
 
-        let copy = CreateWindowExW(
+        let _copy = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Copy"),
@@ -114,7 +114,7 @@ fn main() {
         )
         .expect("CreateWindowExW failed");
 
-        let paste = CreateWindowExW(
+        let _paste = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Paste"),
@@ -192,7 +192,7 @@ unsafe fn copy_to_clipboard(owner: HWND, text: &str) -> std::result::Result<(), 
         // GlobalUnlock.
         let dst = GlobalLock(hglobal);
         if dst.is_null() {
-            _ = GlobalFree(hglobal);
+            _ = GlobalFree(Some(hglobal));
             _ = CloseClipboard();
             return Err("GlobalLock failed".into());
         }
@@ -202,8 +202,8 @@ unsafe fn copy_to_clipboard(owner: HWND, text: &str) -> std::result::Result<(), 
         // Hand it over. From here the SYSTEM owns the memory: do not free,
         // do not touch, do not pass Go. (If the call FAILS it returns null
         // and ownership stays with us — hence the cleanup branch.)
-        if SetClipboardData(CF_UNICODETEXT.0, Some(HANDLE(hglobal.0))).is_err() {
-            _ = GlobalFree(hglobal);
+        if SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(hglobal.0))).is_err() {
+            _ = GlobalFree(Some(hglobal));
             _ = CloseClipboard();
             return Err("SetClipboardData failed".into());
         }
@@ -218,7 +218,7 @@ unsafe fn paste_from_clipboard(owner: HWND) -> std::result::Result<String, Strin
     unsafe {
         // Cheap pre-check that avoids opening the clipboard for formats we
         // don't support anyway.
-        if !IsClipboardFormatAvailable(CF_UNICODETEXT).is_ok() {
+        if !IsClipboardFormatAvailable(CF_UNICODETEXT.0 as u32).is_ok() {
             return Err("no text on the clipboard".into());
         }
 
@@ -228,13 +228,12 @@ unsafe fn paste_from_clipboard(owner: HWND) -> std::result::Result<String, Strin
 
         // GetClipboardData returns a handle OWNED BY THE CLIPBOARD — we only
         // lock it, copy the payload out, unlock. Never free this handle.
-        let handle = GetClipboardData(CF_UNICODETEXT.0).expect("GetClipboardData failed");
-        if handle.is_err() {
+        let Ok(handle) = GetClipboardData(CF_UNICODETEXT.0 as u32) else {
             _ = CloseClipboard();
             return Err("GetClipboardData failed".into());
-        }
+        };
 
-        let src = GlobalLock(handle);
+        let src = GlobalLock(HGLOBAL(handle.0));
         if src.is_null() {
             _ = CloseClipboard();
             return Err("GlobalLock failed".into());
@@ -267,7 +266,7 @@ unsafe extern "system" fn wndproc(
         match message {
             WM_COMMAND => {
                 let notification = ((wparam.0 >> 16) & 0xffff) as u32;
-                let control_id = (wparam.0 & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as i32;
                 if notification == BN_CLICKED {
                     match control_id {
                         IDC_COPY => {

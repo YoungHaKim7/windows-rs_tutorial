@@ -40,7 +40,7 @@ fn main() {
         // ---- The accelerator table --------------------------------------
         // fVirt is a bit field of F* flags: FVIRTKEY = `key` is a virtual
         // key code (not a character), FCONTROL/FSHIFT/FALT = modifiers.
-        let mut accels = [
+        let accels = [
             ACCEL {
                 fVirt: FVIRTKEY | FCONTROL, // Ctrl, virtual key
                 key: 'O' as u16,            // virtual-key code for O
@@ -52,8 +52,7 @@ fn main() {
                 cmd: ID_EXIT,
             },
         ];
-        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32)
-            .expect("CreateAcceleratorTableW failed");
+        let haccel = CreateAcceleratorTableW(&accels).expect("CreateAcceleratorTableW failed");
         debug_assert!(!haccel.is_invalid());
 
         let wc = WNDCLASSW {
@@ -106,7 +105,7 @@ fn main() {
             //    `continue` so the swallowed key never reaches
             //    TranslateMessage (which would turn it into WM_CHAR) or
             //    wndproc (which would see WM_KEYDOWN).
-            if TranslateAcceleratorW(hwnd, haccel, &mut message) != 0 {
+            if TranslateAcceleratorW(hwnd, haccel, &message) != 0 {
                 continue;
             }
             // 2) Only then the usual pair.
@@ -122,6 +121,10 @@ fn main() {
 
 fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
     COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
+}
+
+fn to_wide(value: &str) -> Vec<u16> {
+    value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 unsafe extern "system" fn wndproc(
@@ -164,12 +167,13 @@ unsafe extern "system" fn wndproc(
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0x30, 0x30, 0x30));
                 let mut hint = rc;
+                let mut wide = to_wide(
+                    "Press Ctrl+O for the box, Ctrl+X to exit.\n\nThe menu items below the title bar share the same ids — one handler, two triggers.",
+                );
+                let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
                     hdc,
-                    w!(
-                        "Press Ctrl+O for the box, Ctrl+X to exit.\n\nThe menu items below the title bar share the same ids — one handler, two triggers."
-                    ),
-                    -1,
+                    &mut wide[..wide_len],
                     &mut hint,
                     DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                 );

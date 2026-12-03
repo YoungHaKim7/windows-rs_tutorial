@@ -34,7 +34,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e04_class"),
             w!("e04 · Hello, Paint!"),
@@ -80,13 +80,13 @@ unsafe extern "system" fn wndproc(
 
                 // DrawTextW is the "formatted" text API: give it the text,
                 // a rectangle, and flags; it does the layout.
-                //   -1 length  = "the string is null-terminated"
+                //   text is a &mut [u16]; the slice length is the char count
                 //   DT_SINGLELINE = no wrapping
                 //   rect is &mut because DT_* can modify it (e.g. DT_CALCRECT)
+                let mut text: Vec<u16> = "Hello, World!".encode_utf16().collect();
                 DrawTextW(
                     hdc,
-                    w!("Hello, World!"),
-                    -1,
+                    &mut text,
                     &mut rect,
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 );

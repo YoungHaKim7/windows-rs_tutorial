@@ -36,7 +36,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e07_class"),
             w!("e07 · Fonts & Text"),
@@ -80,14 +80,14 @@ unsafe extern "system" fn wndproc(
 
                 // ---- A big title in Segoe UI Semibold ----------------------
                 let title_font = CreateFontW(
-                    48,          // height in logical px (0 = "size from width")
-                    0,           // width: 0 = keep the font's natural aspect ratio
-                    0,           // escapement: rotation of the text line (tenths of deg)
-                    0,           // orientation: rotation of individual glyphs
-                    FW_SEMIBOLD, // weight: 400 normal, 700 bold, 100..900
-                    0,           // italic
-                    0,           // underline
-                    0,           // strikeout
+                    48,                   // height in logical px (0 = "size from width")
+                    0,                    // width: 0 = keep the font's natural aspect ratio
+                    0,                    // escapement: rotation of the text line (tenths of deg)
+                    0,                    // orientation: rotation of individual glyphs
+                    FW_SEMIBOLD.0 as i32, // weight: 400 normal, 700 bold, 100..900
+                    0,                    // italic
+                    0,                    // underline
+                    0,                    // strikeout
                     DEFAULT_CHARSET,
                     OUT_DEFAULT_PRECIS,
                     CLIP_DEFAULT_PRECIS,
@@ -113,7 +113,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     0,
                     0,
-                    FW_NORMAL.0,
+                    FW_NORMAL.0 as i32,
                     1, // italic = TRUE
                     0,
                     0,
@@ -134,7 +134,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     450, // rotate the whole line by 45° (tenths of a degree)
                     450, // rotate glyphs to match
-                    FW_NORMAL,
+                    FW_NORMAL.0 as i32,
                     0,
                     0,
                     0,

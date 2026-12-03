@@ -9,6 +9,7 @@ description = "Creating a GUI Using the Windows Kernel, Basic Course."
 resolver = "3"
 members = ["examples/*/*"]
 
+
 [workspace.dependencies]
 # All examples use the `windows` crate family from crates.io (0.101).
 # The `windows` crate's Win32 features are opt-in per example: each example's

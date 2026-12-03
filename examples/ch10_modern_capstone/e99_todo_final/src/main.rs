@@ -241,7 +241,7 @@ fn main() {
         layout(hwnd); // initial geometry, and again on every WM_SIZE
 
         // ---- Accelerators (e37) ------------------------------------------
-        let mut accels = [
+        let accels = [
             ACCEL {
                 fVirt: FVIRTKEY | FCONTROL,
                 key: 'N' as u16,
@@ -249,7 +249,7 @@ fn main() {
             },
             ACCEL {
                 fVirt: FVIRTKEY,
-                key: VK_DELETE.0 as u16,
+                key: VK_DELETE.0,
                 cmd: IDM_DELETE as u16,
             },
             ACCEL {
@@ -258,8 +258,7 @@ fn main() {
                 cmd: IDM_SAVE as u16,
             },
         ];
-        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32)
-            .expect("CreateAcceleratorTableW failed");
+        let haccel = CreateAcceleratorTableW(&accels).expect("CreateAcceleratorTableW failed");
         debug_assert!(!haccel.is_invalid());
 
         // ---- Tray icon ----------------------------------------------------
@@ -271,10 +270,10 @@ fn main() {
             // Order is fixed (e37): accelerators first, then dialog keys,
             // then the normal path. TranslateAcceleratorW re-posts matched
             // keys as WM_COMMAND; IsDialogMessageW handles Tab/Enter.
-            if TranslateAcceleratorW(hwnd, haccel, &mut message) != 0 {
+            if TranslateAcceleratorW(hwnd, haccel, &message) != 0 {
                 continue;
             }
-            if IsDialogMessageW(hwnd, &mut message).as_bool() {
+            if IsDialogMessageW(hwnd, &message).as_bool() {
                 continue;
             }
             _ = TranslateMessage(&message);
@@ -379,7 +378,7 @@ unsafe fn refresh_status(state: &mut State) {
         let wide: Vec<u16> = part1.encode_utf16().chain(std::iter::once(0)).collect();
         SendMessageW(
             state.hwnd_status,
-            (SB_SETTEXTW | 1) as u32,
+            SB_SETTEXTW | 1,
             None,
             Some(LPARAM(wide.as_ptr() as isize)),
         );
@@ -443,7 +442,7 @@ unsafe fn tray_add(hwnd: HWND) {
             hWnd: hwnd,
             uID: TRAY_ID,
             uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
-            uCallbackMessage: WM_APP_TRAY as u32, // posted on mouse activity
+            uCallbackMessage: WM_APP_TRAY, // posted on mouse activity
             hIcon: LoadIconW(None, IDI_APPLICATION).expect("LoadIconW failed"),
             ..Default::default()
         };
@@ -452,19 +451,19 @@ unsafe fn tray_add(hwnd: HWND) {
         for (i, unit) in "e99 todo".encode_utf16().take(127).enumerate() {
             nid.szTip[i] = unit;
         }
-        _ = Shell_NotifyIconW(NIM_ADD, &mut nid);
+        _ = Shell_NotifyIconW(NIM_ADD, &nid);
     }
 }
 
 unsafe fn tray_delete(hwnd: HWND) {
     unsafe {
-        let mut nid = NOTIFYICONDATAW {
+        let nid = NOTIFYICONDATAW {
             cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
             hWnd: hwnd,
             uID: TRAY_ID,
             ..Default::default()
         };
-        _ = Shell_NotifyIconW(NIM_DELETE, &mut nid);
+        _ = Shell_NotifyIconW(NIM_DELETE, &nid);
     }
 }
 
@@ -554,7 +553,7 @@ unsafe extern "system" fn wndproc(
         match message {
             WM_COMMAND => {
                 let id = (wparam.0 & 0xffff) as u16 as i32;
-                let code = ((wparam.0 >> 16) & 0xffff) as u16 as i32;
+                let code = ((wparam.0 >> 16) & 0xffff) as u32;
 
                 // Controls first (they carry a notification code)...
                 match (id, code) {
@@ -609,8 +608,7 @@ unsafe extern "system" fn wndproc(
                         _ = CheckMenuItem(
                             menu,
                             IDM_DARK,
-                            (MF_BYCOMMAND | if state.dark { MF_CHECKED } else { MF_UNCHECKED })
-                                as u32,
+                            (MF_BYCOMMAND | if state.dark { MF_CHECKED } else { MF_UNCHECKED }).0,
                         );
                         LRESULT(0)
                     }
@@ -640,7 +638,7 @@ unsafe extern "system" fn wndproc(
             // ---- Tray mailbox: the shell posts WM_APP_TRAY with the mouse
             // message in lparam. (lparam, not wparam — tray quirk.)
             WM_APP_TRAY => {
-                match lparam {
+                match lparam.0 as u32 {
                     WM_LBUTTONUP => {
                         if IsIconic(hwnd).as_bool() {
                             _ = ShowWindow(hwnd, SW_RESTORE);

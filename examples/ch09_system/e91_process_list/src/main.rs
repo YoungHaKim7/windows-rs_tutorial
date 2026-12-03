@@ -86,7 +86,7 @@ fn main() {
         )
         .expect("CreateWindowExW failed");
 
-        let refresh = CreateWindowExW(
+        let _refresh = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Refresh"),

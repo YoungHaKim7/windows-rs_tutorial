@@ -177,7 +177,7 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
             hbmp,
             0,
             h as u32,
-            Some(pixels.as_mut_ptr() as *const _),
+            Some(pixels.as_mut_ptr() as *mut _),
             &mut bmi,
             DIB_RGB_COLORS,
         );
@@ -286,14 +286,14 @@ unsafe extern "system" fn wndproc(
                     (IDM_COLOR_BASE) as u32,
                     (IDM_COLOR_BASE + 3) as u32,
                     (IDM_COLOR_BASE + 3) as u32, // black
-                    MF_BYCOMMAND,
+                    MF_BYCOMMAND.0,
                 );
                 let _ = CheckMenuRadioItem(
                     width_menu,
                     (IDM_WIDTH_BASE + 1) as u32,
                     (IDM_WIDTH_BASE + 6) as u32,
                     (IDM_WIDTH_BASE + 3) as u32, // 3 px
-                    MF_BYCOMMAND,
+                    MF_BYCOMMAND.0,
                 );
                 LRESULT(0)
             }

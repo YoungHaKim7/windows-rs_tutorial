@@ -68,7 +68,7 @@ fn main() {
         )
         .expect("CreateWindowExW failed");
 
-        let show = CreateWindowExW(
+        let _show = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Show the modal dialog"),
@@ -156,9 +156,8 @@ fn build_template() -> TemplateBuilder {
         // WS_POPUP + WS_CAPTION + WS_SYSMENU = a normal titled dialog box.
         // DS_MODALFRAME = the thick modal border. DS_CENTER = open centered
         // on the owner (x/y below are then relative offsets of 0).
-        // (WS_POPUP is a u32 constant in this crate — mind the cast dance.)
-        WS_POPUP
-            | WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0 | DS_MODALFRAME as u32 | DS_CENTER as u32),
+        // (style constants are newtypes in this crate — OR their .0 u32s.)
+        WS_POPUP.0 | WS_CAPTION.0 | WS_SYSMENU.0 | DS_MODALFRAME as u32 | DS_CENTER as u32,
     );
     t.dword(0); // dwExtendedStyle: none
     t.word(1); // cdit: count of DLGITEMTEMPLATEs that follow — one button
@@ -187,7 +186,7 @@ fn build_template() -> TemplateBuilder {
         // what makes dialogs' Tab-key navigation include this button.
         // BS_DEFPUSHBUTTON = default button (Enter fires it → WM_COMMAND
         // with this id).
-        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_DEFPUSHBUTTON as u32),
+        WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_DEFPUSHBUTTON as u32,
     );
     t.dword(0); // dwExtendedStyle: none
     t.i16s(&[65, 38, 50, 14]); // x, y, cx, cy — dialog units again
@@ -234,7 +233,7 @@ unsafe extern "system" fn dlgproc(
             WM_COMMAND => {
                 let id = (wparam.0 & 0xffff) as u32;
                 match id {
-                    IDOK | IDCANCEL => {
+                    id if id == IDOK.0 as u32 || id == IDCANCEL.0 as u32 => {
                         // The ONLY way a modal dialog ends. The second
                         // argument rides back as DialogBoxIndirect's
                         // return value — callers use it like a result code.
@@ -290,7 +289,7 @@ unsafe extern "system" fn wndproc(
                         template.as_lpcdlgtemplate(),
                         Some(hwnd),
                         Some(dlgproc),
-                        0,
+                        LPARAM(0),
                     );
                     // -1 means the call itself failed (bad template...).
                     let what = match result {

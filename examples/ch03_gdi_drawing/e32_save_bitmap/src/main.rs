@@ -43,7 +43,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e32_class"),
             w!("e32 · Save Bitmap — press S to snapshot the client area"),
@@ -112,7 +112,7 @@ unsafe fn save_client_bitmap(hwnd: HWND) -> std::io::Result<std::path::PathBuf> 
             hbmp,
             0,        // first scanline to retrieve
             h as u32, // number of scanlines (all of them)
-            Some(pixels.as_mut_ptr() as *const _),
+            Some(pixels.as_mut_ptr() as *mut _),
             &mut bmi,       // in/out: describes the REQUESTED format
             DIB_RGB_COLORS, // "no palette, literal RGB"
         );

@@ -72,30 +72,32 @@ fn main() {
         // silently swallow it — arrow keys would hop onto the button and the
         // "one of N" deselect logic would keep running past your radios.
         let labels = ["Sky", "Moss", "Plum"];
-        let mut radios = [std::ptr::null_mut(); 3];
+        let mut radios = [HWND::default(); 3];
         for (i, label) in labels.iter().enumerate() {
             let style = if i == 0 {
-                WS_CHILD | WS_VISIBLE | WS_GROUP | BS_AUTORADIOBUTTON // group STARTS here
+                // group STARTS here
+                WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_GROUP.0 | BS_AUTORADIOBUTTON as u32)
             } else {
-                WS_CHILD | WS_VISIBLE | BS_AUTORADIOBUTTON // plain members
+                // plain members
+                WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_AUTORADIOBUTTON as u32)
             };
             let wide = to_wide(label);
             radios[i] = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("BUTTON"),
                 PCWSTR::from_raw(wide.as_ptr()),
-                style as u32,
+                style,
                 24,
                 24 + i as i32 * 28,
                 120,
                 24,
                 Some(hwnd),
-                Some(HMENU(IDC_RADIO_BASE + i as i32 as _)),
+                Some(HMENU((IDC_RADIO_BASE + i as i32) as _)),
                 Some(instance.into()),
                 None,
             )
             .expect("CreateWindowExW failed");
-            debug_assert!(!radios[i].is_null());
+            debug_assert!(!radios[i].is_invalid());
         }
 
         // "Apply" — note WS_GROUP on a push button: it closes the radio
@@ -123,7 +125,7 @@ fn main() {
         SendMessageW(
             radios[0],
             BM_SETCHECK,
-            Some(WPARAM(BST_CHECKED as usize)),
+            Some(WPARAM(BST_CHECKED.0 as usize)),
             None,
         );
 
@@ -181,7 +183,9 @@ unsafe extern "system" fn wndproc(
                         rgb(0xBD, 0x86, 0xB8), // Plum
                     ];
                     for (radio, color) in state.radios.iter().zip(palette) {
-                        if SendMessageW(*radio, BM_GETCHECK, None, None).0 as i32 == BST_CHECKED {
+                        if SendMessageW(*radio, BM_GETCHECK, None, None).0 as i32
+                            == BST_CHECKED.0 as i32
+                        {
                             state.color = color;
                         }
                     }

@@ -42,7 +42,7 @@ fn main() {
 
         // WS_POPUP = no caption, no border, no system menu. (It happens to
         // be a u32 constant in this crate, unlike most WS_* values.)
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e17_class"),
             w!("e17 · Hit Testing"),
@@ -99,13 +99,13 @@ unsafe extern "system" fn wndproc(
                 if in_close_box(hwnd, point.x, point.y) {
                     // Report "client area" so the click reaches us as a
                     // normal WM_LBUTTONUP below.
-                    HTCLIENT as LRESULT
+                    LRESULT(HTCLIENT as isize)
                 } else if point.y < CAPTION_HEIGHT {
                     // The lie that makes it all work: claim this strip is a
                     // title bar. Windows then runs its standard drag loop.
-                    HTCAPTION as LRESULT
+                    LRESULT(HTCAPTION as isize)
                 } else {
-                    HTCLIENT as LRESULT
+                    LRESULT(HTCLIENT as isize)
                 }
             }
             WM_LBUTTONUP => {
@@ -116,7 +116,7 @@ unsafe extern "system" fn wndproc(
                 LRESULT(0)
             }
             WM_KEYDOWN => {
-                if wparam.0 as i32 == VK_ESCAPE {
+                if wparam.0 as i32 == VK_ESCAPE.0 as i32 {
                     _ = DestroyWindow(hwnd);
                 }
                 LRESULT(0)

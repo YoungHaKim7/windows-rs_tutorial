@@ -57,13 +57,12 @@ fn main() {
         // Ctrl+S -> IDM_SAVE. Same id as the menu item, so both input
         // surfaces share one WM_COMMAND arm (and the menu shows the
         // shortcut hint for free — the \t in the label).
-        let mut accels = [ACCEL {
+        let accels = [ACCEL {
             fVirt: FVIRTKEY | FCONTROL,
             key: 'S' as u16,
             cmd: IDM_SAVE as u16,
         }];
-        let haccel = CreateAcceleratorTableW(accels.as_mut_ptr(), accels.len() as i32)
-            .expect("CreateAcceleratorTableW failed");
+        let haccel = CreateAcceleratorTableW(&accels).expect("CreateAcceleratorTableW failed");
         debug_assert!(!haccel.is_invalid());
 
         let wc = WNDCLASSW {
@@ -81,7 +80,7 @@ fn main() {
             items: Vec::new(),
             path: None,
             recent: Vec::new(),
-            recent_menu: std::ptr::null_mut(),
+            recent_menu: HMENU(std::ptr::null_mut()),
         }));
 
         let hwnd = CreateWindowExW(
@@ -108,7 +107,7 @@ fn main() {
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
             // Nonzero = the key matched the table: a WM_COMMAND was
             // already posted to our hwnd. Drop the raw key message.
-            if TranslateAcceleratorW(hwnd, haccel, &mut message) != 0 {
+            if TranslateAcceleratorW(hwnd, haccel, &message) != 0 {
                 continue;
             }
             _ = TranslateMessage(&message);
@@ -380,11 +379,11 @@ unsafe extern "system" fn wndproc(
                     26,
                     Some(hwnd),
                     Some(HMENU(IDC_ENTRY as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
-                let add = CreateWindowExW(
+                let _add = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!("Add"),
@@ -395,11 +394,11 @@ unsafe extern "system" fn wndproc(
                     26,
                     Some(hwnd),
                     Some(HMENU(IDC_ADD as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
-                let list = CreateWindowExW(
+                let _list = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
                     w!("LISTBOX"),
                     w!(""),
@@ -410,7 +409,7 @@ unsafe extern "system" fn wndproc(
                     320,
                     Some(hwnd),
                     Some(HMENU(IDC_LIST as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
@@ -496,7 +495,7 @@ unsafe extern "system" fn wndproc(
                         LRESULT(0)
                     }
 
-                    _ if id == IDC_ADD as usize && notification == BN_CLICKED => {
+                    _ if id == IDC_ADD as usize && notification == BN_CLICKED as i32 => {
                         let entry = GetDlgItem(Some(hwnd), IDC_ENTRY).unwrap();
                         let len = SendMessageW(entry, WM_GETTEXTLENGTH, None, None).0 as usize;
                         let mut buf = vec![0u16; len + 1];
@@ -514,12 +513,14 @@ unsafe extern "system" fn wndproc(
                             }
                             refill_list(hwnd);
                         }
-                        _ = SetFocus(Some(GetDlgItem(Some(hwnd), IDC_ENTRY)));
+                        _ = SetFocus(Some(
+                            GetDlgItem(Some(hwnd), IDC_ENTRY).expect("GetDlgItem failed"),
+                        ));
                         LRESULT(0)
                     }
 
                     // Double-click toggles done (e81).
-                    _ if id == IDC_LIST as usize && notification == LBN_DBLCLK => {
+                    _ if id == IDC_LIST as usize && notification == LBN_DBLCLK as i32 => {
                         let list = GetDlgItem(Some(hwnd), IDC_LIST).unwrap();
                         let sel = SendMessageW(list, LB_GETCURSEL, None, None).0 as i32;
                         if sel >= 0 {

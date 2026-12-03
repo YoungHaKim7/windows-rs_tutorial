@@ -34,7 +34,7 @@ fn main() {
             // NULL class cursor: "I'll manage cursors myself." If we left
             // IDC_ARROW here, Windows would snap the arrow back on every
             // mouse move and our SetCursor calls would flicker and lose.
-            hCursor: std::ptr::null_mut(),
+            hCursor: HCURSOR::default(),
             hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as _),
             lpszClassName: w!("e20_class"),
             style: CS_HREDRAW | CS_VREDRAW,
@@ -42,7 +42,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e20_class"),
             w!("e20 · Cursors — sweep the mouse across the quadrants"),
@@ -83,7 +83,7 @@ unsafe extern "system" fn wndproc(
                 // over when the question is about the CLIENT area — frame
                 // zones (resize borders etc.) keep default behavior.
                 let hit = (lparam.0 & 0xffff) as u16 as i32;
-                if hit == HTCLIENT {
+                if hit == HTCLIENT as i32 {
                     // Where is the mouse in client coordinates right now?
                     let mut point = POINT::default();
                     _ = GetCursorPos(&mut point);
@@ -95,10 +95,10 @@ unsafe extern "system" fn wndproc(
                     let bottom_half = point.y >= rect.bottom / 2;
 
                     let cursor = match (right_half, bottom_half) {
-                        (false, false) => LoadCursorW(None, IDC_ARROW),
-                        (true, false) => LoadCursorW(None, IDC_CROSS),
-                        (false, true) => LoadCursorW(None, IDC_HAND),
-                        (true, true) => LoadCursorW(None, IDC_WAIT),
+                        (false, false) => LoadCursorW(None, IDC_ARROW).expect("LoadCursorW failed"),
+                        (true, false) => LoadCursorW(None, IDC_CROSS).expect("LoadCursorW failed"),
+                        (false, true) => LoadCursorW(None, IDC_HAND).expect("LoadCursorW failed"),
+                        (true, true) => LoadCursorW(None, IDC_WAIT).expect("LoadCursorW failed"),
                     };
 
                     // Remember: the system resets the cursor on mouse

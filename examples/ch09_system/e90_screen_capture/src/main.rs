@@ -151,7 +151,7 @@ unsafe fn save_capture(state: &State) -> std::io::Result<std::path::PathBuf> {
             state.hbmp,
             0,
             h as u32,
-            Some(pixels.as_mut_ptr() as *const _),
+            Some(pixels.as_mut_ptr() as *mut _),
             &mut bmi,
             DIB_RGB_COLORS,
         );

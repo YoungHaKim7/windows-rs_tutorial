@@ -65,7 +65,7 @@ fn main() {
 
         // 3. Build an actual window from the class. Note the "W" string
         //    parameters: class name must match the registration above.
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),               // no extended styles
             w!("e03_class"),                  // the blueprint to use
             w!("Hello, World!"),              // title-bar caption

@@ -85,8 +85,12 @@ fn main() {
             WINDOW_EX_STYLE(0),
             w!("LISTBOX"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE | WS_BORDER | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL)
-                as u32,
+            WS_CHILD
+                | WS_VISIBLE
+                | WS_BORDER
+                | WINDOW_STYLE(LBS_NOTIFY as u32)
+                | WINDOW_STYLE(LBS_NOINTEGRALHEIGHT as u32)
+                | WS_VSCROLL,
             12,
             12,
             440,
@@ -98,7 +102,7 @@ fn main() {
         )
         .expect("CreateWindowExW failed");
 
-        let refresh = CreateWindowExW(
+        let _refresh = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Refresh"),
@@ -184,9 +188,9 @@ unsafe fn refresh_list(hwnd: HWND) {
         };
 
         let mut found: Vec<(HWND, String)> = Vec::new();
-        // The LPARAM carries our *mut Vec — LPARAM is a plain isize alias,
-        // so it's a plain cast, no constructor. The Vec outlives the call.
-        _ = EnumWindows(Some(enum_proc), &mut found as *mut _ as isize);
+        // The LPARAM carries our *mut Vec — the pointer value rides inside
+        // the newtype. The Vec outlives the call.
+        _ = EnumWindows(Some(enum_proc), LPARAM(&mut found as *mut _ as isize));
 
         // Rebuild the control: clear both sides, then re-add row by row.
         // LB_ADDSTRING wants the string pointer in LPARAM.
@@ -227,7 +231,7 @@ unsafe extern "system" fn wndproc(
         match message {
             WM_COMMAND => {
                 let id = (wparam.0 & 0xffff) as u16 as i32;
-                let code = ((wparam.0 >> 16) & 0xffff) as u16 as i32;
+                let code = ((wparam.0 >> 16) & 0xffff) as u32;
 
                 match (id, code) {
                     (IDC_REFRESH, BN_CLICKED) => {

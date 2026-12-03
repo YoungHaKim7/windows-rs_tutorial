@@ -162,12 +162,12 @@ unsafe extern "system" fn wndproc(
                         .iter()
                         .find(|(id, _, _, _, _)| *id as u32 == dis.itemID)
                     else {
-                        return 0;
+                        return LRESULT(0);
                     };
 
                     // Hover state arrives in itemState — repaint the
                     // background so the user sees which row is hot.
-                    let selected = dis.itemState & ODS_SELECTED != 0;
+                    let selected = dis.itemState.0 & ODS_SELECTED.0 != 0;
                     let bg = CreateSolidBrush(if selected {
                         rgb(0xD8, 0xE4, 0xF8) // highlight row
                     } else {
@@ -235,12 +235,13 @@ unsafe extern "system" fn wndproc(
                     _ = SetBkMode(hdc, TRANSPARENT);
                     _ = SetTextColor(hdc, rgb(0x30, 0x30, 0x30));
                     let mut hint = rc;
+                    let mut wide = to_wide(
+                        "Open the Palette menu: every item is painted by this program (WM_MEASUREITEM sizes it, WM_DRAWITEM paints it, ODS_SELECTED drives the hover).",
+                    );
+                    let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
                         hdc,
-                        w!(
-                            "Open the Palette menu: every item is painted by this program (WM_MEASUREITEM sizes it, WM_DRAWITEM paints it, ODS_SELECTED drives the hover)."
-                        ),
-                        -1,
+                        &mut wide[..wide_len],
                         &mut hint,
                         DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                     );

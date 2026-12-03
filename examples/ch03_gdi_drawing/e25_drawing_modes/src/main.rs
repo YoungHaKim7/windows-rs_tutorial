@@ -135,7 +135,7 @@ unsafe extern "system" fn wndproc(
                         draw_crosshair(hdc, old, size); // un-draw previous
                     }
                     draw_crosshair(hdc, pos, size); // draw at the new spot
-                    SetROP2(hdc, old_rop); // restore (it returned the old mode)
+                    SetROP2(hdc, R2_MODE(old_rop)); // restore (it returned the old mode)
 
                     _ = ReleaseDC(Some(hwnd), hdc);
                     state.last = Some(pos);

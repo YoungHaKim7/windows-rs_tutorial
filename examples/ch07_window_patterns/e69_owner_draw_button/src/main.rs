@@ -157,7 +157,7 @@ unsafe extern "system" fn wndproc(
                     // control never paints itself again — every visual now
                     // arrives in our WM_DRAWITEM. It still does ALL the
                     // interaction logic (press detection, clicks, focus).
-                    let btn = CreateWindowExW(
+                    let _ = CreateWindowExW(
                         WINDOW_EX_STYLE(0),
                         w!("BUTTON"),
                         w!("owner-drawn — you never see this text"),
@@ -168,7 +168,7 @@ unsafe extern "system" fn wndproc(
                         0, // sized by layout_buttons
                         Some(hwnd),
                         Some(HMENU(id as _)),
-                        Some(instance.into()),
+                        Some(instance),
                         None,
                     )
                     .expect("CreateWindowExW failed");
@@ -184,7 +184,7 @@ unsafe extern "system" fn wndproc(
 
             WM_DRAWITEM => {
                 let dis = lparam.0 as *const DRAWITEMSTRUCT;
-                if (*dis).CtlType != ODT_BUTTON.0 {
+                if (*dis).CtlType != ODT_BUTTON {
                     // Not ours (theoretically other control kinds could
                     // owner-draw too) — let the default path have it.
                     return DefWindowProcW(hwnd, message, wparam, lparam);

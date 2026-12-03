@@ -377,23 +377,23 @@ unsafe extern "system" fn wndproc(
                 _ = AppendMenuW(bar, MF_POPUP, help_menu.0 as usize, w!("&Help"));
                 _ = SetMenu(hwnd, Some(bar));
 
-                let history = CreateWindowExW(
+                let _history = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     w!("STATIC"),
                     w!(""),
-                    WS_CHILD | WS_VISIBLE | SS_RIGHT,
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | SS_RIGHT.0),
                     0,
                     0,
                     0,
                     0,
                     Some(hwnd),
                     Some(HMENU(IDC_HISTORY as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
 
-                let display = CreateWindowExW(
+                let _display = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!("0"),
@@ -404,7 +404,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     Some(hwnd),
                     Some(HMENU(IDC_DISPLAY as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
@@ -412,7 +412,7 @@ unsafe extern "system" fn wndproc(
                 for row in KEYS.iter() {
                     for (id, label) in row.iter() {
                         let wide = to_wide(label);
-                        let key = CreateWindowExW(
+                        let _key = CreateWindowExW(
                             WINDOW_EX_STYLE(0),
                             w!("BUTTON"),
                             PCWSTR::from_raw(wide.as_ptr()),
@@ -422,8 +422,8 @@ unsafe extern "system" fn wndproc(
                             0,
                             0,
                             Some(hwnd),
-                            Some(HMENU(id as _)),
-                            Some(instance.into()),
+                            Some(HMENU(*id as _)),
+                            Some(instance),
                             None,
                         )
                         .expect("CreateWindowExW failed");

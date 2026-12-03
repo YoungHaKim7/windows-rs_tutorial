@@ -193,10 +193,12 @@ unsafe extern "system" fn wndproc(
                 // Centered caption via DrawTextW with the full client rect
                 // and DT_CENTER|DT_VCENTER — it reflows all by itself.
                 _ = SetTextColor(hdc, rgb(0x30, 0x60, 0xB0));
+                let mut caption =
+                    to_wide("everything on this canvas is placed from the live client rect");
+                let caption_len = caption.len() - 1; // drop the NUL from the length
                 DrawTextW(
                     hdc,
-                    w!("everything on this canvas is placed from the live client rect"),
-                    -1,
+                    &mut caption[..caption_len],
                     &mut rc,
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 );

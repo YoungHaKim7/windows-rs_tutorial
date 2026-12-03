@@ -13,7 +13,7 @@
 // One glob import covers every Win32 module enabled by the crate's features
 // (`Win32` re-exports the contents of each enabled feature module), and
 // `core` brings the string macros (`w!`, `h!`), `PCWSTR`, `Result`, ...
-use windows::{Win32::Foundation::*, Win32::UI::WindowsAndMessaging::*, core::*};
+use windows::{Win32::UI::WindowsAndMessaging::*, core::*};
 
 fn main() {
     unsafe {

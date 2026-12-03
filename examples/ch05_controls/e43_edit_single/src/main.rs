@@ -92,7 +92,7 @@ fn main() {
         // Focus the edit so you can type immediately.
         _ = SetFocus(Some(hwnd_edit));
 
-        let hwnd_echo = CreateWindowExW(
+        let _hwnd_echo = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Echo"),
@@ -108,7 +108,7 @@ fn main() {
         )
         .expect("CreateWindowExW failed");
 
-        let hwnd_toggle = CreateWindowExW(
+        let _hwnd_toggle = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Password: off"),
@@ -169,7 +169,7 @@ unsafe extern "system" fn wndproc(
         match message {
             WM_COMMAND => {
                 let notification = ((wparam.0 >> 16) & 0xffff) as u32;
-                let control_id = (wparam.0 & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as i32;
                 if notification != BN_CLICKED {
                     return LRESULT(0);
                 }

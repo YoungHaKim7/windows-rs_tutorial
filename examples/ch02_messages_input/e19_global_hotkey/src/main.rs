@@ -104,8 +104,7 @@ unsafe extern "system" fn wndproc(
 
                     // A little feedback + a timestamped title.
                     _ = MessageBeep(MB_ICONASTERISK);
-                    let mut now = SYSTEMTIME::default();
-                    GetLocalTime(&mut now);
+                    let now = GetLocalTime();
                     let title = HSTRING::from(format!(
                         "e19 · hotkey fired at {:02}:{:02}:{:02}",
                         now.wHour, now.wMinute, now.wSecond

@@ -131,7 +131,12 @@ unsafe fn apply_window_attributes(hwnd: HWND) {
         if state.alpha_mode {
             // LWA_ALPHA: the crKey argument is ignored; bAlpha is the whole
             // window's opacity, children included.
-            _ = SetLayeredWindowAttributes(hwnd, 0, state.alpha.clamp(30, 255) as u8, LWA_ALPHA);
+            _ = SetLayeredWindowAttributes(
+                hwnd,
+                COLORREF(0),
+                state.alpha.clamp(30, 255) as u8,
+                LWA_ALPHA,
+            );
         } else {
             // LWA_COLORKEY: bAlpha is ignored; every pixel EXACTLY equal to
             // crKey is punched out (no partial blending, no antialiasing —
@@ -170,7 +175,7 @@ unsafe extern "system" fn wndproc(
                     40,
                     Some(hwnd),
                     Some(HMENU(IDC_ALPHA as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
@@ -181,8 +186,8 @@ unsafe extern "system" fn wndproc(
                 SendMessageW(
                     track,
                     TBM_SETRANGE,
-                    1, // redraw afterwards
-                    (30 | (255 << 16)) as LPARAM,
+                    Some(WPARAM(1)), // redraw afterwards
+                    Some(LPARAM(30 | (255 << 16))),
                 );
                 SendMessageW(track, TBM_SETPOS, Some(WPARAM(1)), Some(LPARAM(255)));
 

@@ -28,7 +28,7 @@ fn loword(v: usize) -> i32 {
     (v & 0xffff) as u16 as i32
 }
 fn hiword(v: usize) -> u32 {
-    ((v >> 16) & 0xffff) as u16 as i32
+    ((v >> 16) & 0xffff) as u32
 }
 
 /// Control ids (WM_COMMAND's LOWORD).
@@ -264,8 +264,8 @@ unsafe extern "system" fn wndproc(
     unsafe {
         match message {
             WM_COMMAND => {
-                let id = loword(wparam);
-                let code = hiword(wparam);
+                let id = loword(wparam.0);
+                let code = hiword(wparam.0);
                 match (id, code) {
                     // Every text change in the input box: reconvert. This
                     // fires per keystroke — the work here is trivial, but
@@ -285,8 +285,18 @@ unsafe extern "system" fn wndproc(
                             // updates the output for the new direction).
                             let a = SendMessageW(s.combo_in, CB_GETCURSEL, None, None);
                             let b = SendMessageW(s.combo_out, CB_GETCURSEL, None, None);
-                            _ = SendMessageW(s.combo_in, CB_SETCURSEL, Some(WPARAM(b)), None);
-                            _ = SendMessageW(s.combo_out, CB_SETCURSEL, Some(WPARAM(a)), None);
+                            _ = SendMessageW(
+                                s.combo_in,
+                                CB_SETCURSEL,
+                                Some(WPARAM(b.0 as usize)),
+                                None,
+                            );
+                            _ = SendMessageW(
+                                s.combo_out,
+                                CB_SETCURSEL,
+                                Some(WPARAM(a.0 as usize)),
+                                None,
+                            );
                             let right = window_text(s.edit_out);
                             _ = SetWindowTextW(s.edit_in, &HSTRING::from(right));
                             convert(hwnd);
@@ -314,7 +324,7 @@ unsafe extern "system" fn wndproc(
                     _ = MoveWindow(s.edit_out, margin + col + gap, row_y[0], col, box_h, true);
                     _ = MoveWindow(s.combo_out, margin + col + gap, row_y[1], col, 200, true);
                     _ = MoveWindow(
-                        GetDlgItem(Some(hwnd), IDC_SWAP),
+                        GetDlgItem(Some(hwnd), IDC_SWAP).expect("GetDlgItem failed"),
                         margin,
                         h - margin - 32,
                         100,

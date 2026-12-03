@@ -11,7 +11,7 @@
 //!
 //! Run: `cargo run -p e02_message_box_buttons`
 
-use windows::{Win32::Foundation::*, Win32::UI::WindowsAndMessaging::*, core::*};
+use windows::{Win32::UI::WindowsAndMessaging::*, core::*};
 
 fn main() {
     unsafe {

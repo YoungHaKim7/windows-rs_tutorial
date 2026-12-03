@@ -226,7 +226,7 @@ unsafe extern "system" fn wndproc(
 
                 // The display: read-only so no keyboard path exists into
                 // it (e79 adds one at the window level).
-                let display = CreateWindowExW(
+                let _display = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!("0"),
@@ -237,7 +237,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     Some(hwnd),
                     Some(HMENU(IDC_DISPLAY as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
@@ -246,7 +246,7 @@ unsafe extern "system" fn wndproc(
                 for row in KEYS.iter() {
                     for (id, label) in row.iter() {
                         let wide = to_wide(label);
-                        let key = CreateWindowExW(
+                        let _key = CreateWindowExW(
                             WINDOW_EX_STYLE(0),
                             w!("BUTTON"),
                             PCWSTR::from_raw(wide.as_ptr()),
@@ -256,14 +256,14 @@ unsafe extern "system" fn wndproc(
                             0,
                             0,
                             Some(hwnd),
-                            Some(HMENU(id as _)),
-                            Some(instance.into()),
+                            Some(HMENU(*id as _)),
+                            Some(instance),
                             None,
                         )
                         .expect("CreateWindowExW failed");
                     }
                 }
-                let clear = CreateWindowExW(
+                let _clear = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!("C"),
@@ -274,7 +274,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     Some(hwnd),
                     Some(HMENU(IDC_CLEAR as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");

@@ -76,7 +76,7 @@ fn main() {
         // the fixed [WCHAR; 32] array, null included.
         if let Some(s) = state_of(hwnd) {
             s.logfont.lfHeight = -28;
-            s.logfont.lfWeight = FW_NORMAL;
+            s.logfont.lfWeight = FW_NORMAL.0 as i32;
             for (i, u) in "Segoe UI".encode_utf16().enumerate() {
                 s.logfont.lfFaceName[i] = u;
             }
@@ -84,7 +84,7 @@ fn main() {
             debug_assert!(!s.font.is_invalid());
         }
 
-        let font_button = CreateWindowExW(
+        let _font_button = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Font..."),
@@ -199,7 +199,7 @@ unsafe extern "system" fn wndproc(
                 let info = to_wide(&format!(
                     "{} {} — height {} px, weight {}",
                     face,
-                    if state.logfont.lfWeight == FW_BOLD {
+                    if state.logfont.lfWeight == FW_BOLD.0 as i32 {
                         "bold"
                     } else {
                         "regular"

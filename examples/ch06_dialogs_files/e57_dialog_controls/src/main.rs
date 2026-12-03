@@ -86,7 +86,7 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
-        let settings = CreateWindowExW(
+        let _settings = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Settings..."),
@@ -229,8 +229,8 @@ fn build_template() -> TemplateBuilder {
     // extended styles live in a template (there is no second style field).
     item(
         &mut t,
-        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | ES_AUTOHSCROLL as u32),
-        WS_EX_CLIENTEDGE,
+        WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | ES_AUTOHSCROLL as u32,
+        WS_EX_CLIENTEDGE.0,
         [45, 12, 130, 12],
         IDC_NAME,
         0x0081,
@@ -239,7 +239,7 @@ fn build_template() -> TemplateBuilder {
     // Checkbox.
     item(
         &mut t,
-        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_AUTOCHECKBOX as u32),
+        WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_AUTOCHECKBOX as u32,
         0,
         [10, 30, 60, 10],
         IDC_BOLD,
@@ -250,9 +250,7 @@ fn build_template() -> TemplateBuilder {
     // cycle within it, and BS_AUTORADIOBUTTON auto-unchecks the sibling.
     item(
         &mut t,
-        WINDOW_STYLE(
-            WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | WS_GROUP.0 | BS_AUTORADIOBUTTON as u32,
-        ),
+        WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | WS_GROUP.0 | BS_AUTORADIOBUTTON as u32,
         0,
         [10, 44, 45, 10],
         IDC_BLUE,
@@ -261,7 +259,7 @@ fn build_template() -> TemplateBuilder {
     );
     item(
         &mut t,
-        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_AUTORADIOBUTTON as u32),
+        WS_CHILD.0 | WS_VISIBLE.0 | BS_AUTORADIOBUTTON as u32,
         0,
         [60, 44, 45, 10],
         IDC_RED,
@@ -272,19 +270,19 @@ fn build_template() -> TemplateBuilder {
     // so the dialog manager's Enter/Esc mapping finds them automatically.
     item(
         &mut t,
-        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_DEFPUSHBUTTON as u32),
+        WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_DEFPUSHBUTTON as u32,
         0,
         [85, 68, 45, 14],
-        IDOK,
+        IDOK.0,
         0x0080,
         "OK",
     );
     item(
         &mut t,
-        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_PUSHBUTTON as u32),
+        WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | BS_PUSHBUTTON as u32,
         0,
         [138, 68, 45, 14],
-        IDCANCEL,
+        IDCANCEL.0,
         0x0080,
         "Cancel",
     );
@@ -313,10 +311,14 @@ unsafe extern "system" fn dlgproc(
                 // Prefill the controls from the settings.
                 let s = &*ptr;
                 _ = SetWindowTextW(
-                    GetDlgItem(Some(hdlg), IDC_NAME),
+                    GetDlgItem(Some(hdlg), IDC_NAME).expect("GetDlgItem failed"),
                     &HSTRING::from(s.name.clone()),
                 );
-                _ = CheckDlgButton(hdlg, IDC_BOLD, s.bold as u32);
+                _ = CheckDlgButton(
+                    hdlg,
+                    IDC_BOLD,
+                    if s.bold { BST_CHECKED } else { BST_UNCHECKED },
+                );
                 // Radios: check exactly one.
                 _ = CheckDlgButton(hdlg, if s.blue { IDC_BLUE } else { IDC_RED }, BST_CHECKED);
                 1
@@ -331,8 +333,8 @@ unsafe extern "system" fn dlgproc(
                         let ptr = GetWindowLongPtrW(hdlg, GWLP_USERDATA) as *mut Settings;
                         let s = &mut *ptr;
                         s.name = window_text(GetDlgItem(Some(hdlg), IDC_NAME).unwrap());
-                        s.bold = IsDlgButtonChecked(hdlg, IDC_BOLD) == BST_CHECKED.0 as u32;
-                        s.blue = IsDlgButtonChecked(hdlg, IDC_BLUE) == BST_CHECKED.0 as u32;
+                        s.bold = IsDlgButtonChecked(hdlg, IDC_BOLD) == BST_CHECKED.0;
+                        s.blue = IsDlgButtonChecked(hdlg, IDC_BLUE) == BST_CHECKED.0;
                         _ = EndDialog(hdlg, IDOK.0 as isize);
                         1
                     }
@@ -414,7 +416,11 @@ unsafe extern "system" fn wndproc(
                     0,
                     0,
                     0,
-                    if s.bold { FW_BOLD.0 } else { FW_NORMAL.0 },
+                    if s.bold {
+                        FW_BOLD.0 as i32
+                    } else {
+                        FW_NORMAL.0 as i32
+                    },
                     0,
                     0,
                     0,

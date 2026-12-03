@@ -27,8 +27,8 @@
 
 use windows::{
     Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::Com::*,
-    Win32::System::LibraryLoader::*, Win32::UI::Shell::Common::*, Win32::UI::Shell::*,
-    Win32::UI::WindowsAndMessaging::*, core::*,
+    Win32::System::LibraryLoader::*, Win32::UI::Shell::*, Win32::UI::WindowsAndMessaging::*,
+    core::*,
 };
 
 /// Main-window button that opens the browse dialog.
@@ -73,7 +73,7 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
-        let browse = CreateWindowExW(
+        let _browse = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Browse for folder..."),
@@ -133,9 +133,9 @@ unsafe extern "system" fn wndproc(
                     // here (its label — not necessarily its path).
                     let mut name_buf = vec![0u16; MAX_PATH as usize];
 
-                    let mut bi = BROWSEINFOW {
+                    let bi = BROWSEINFOW {
                         hwndOwner: hwnd,
-                        pidlRoot: std::ptr::null(), // desktop = the tree root
+                        pidlRoot: std::ptr::null_mut(), // desktop = the tree root
                         pszDisplayName: PWSTR(name_buf.as_mut_ptr()),
                         lpszTitle: w!("Pick a folder — the title bar will show it:"),
                         ulFlags: BIF_RETURNONLYFSDIRS,
@@ -145,13 +145,13 @@ unsafe extern "system" fn wndproc(
                     // Null return = user canceled. Otherwise: a PIDL into
                     // the Shell namespace — the Shell's own pointer,
                     // allocated with its allocator.
-                    let pidl = SHBrowseForFolderW(&mut bi);
+                    let pidl = SHBrowseForFolderW(&bi);
                     if !pidl.is_null() {
                         // PIDL → filesystem path (the conversion every
                         // caller performs immediately — that's why
                         // SHGetPathFromIDList exists).
-                        let mut path_buf = vec![0u16; MAX_PATH as usize];
-                        if SHGetPathFromIDListW(pidl, PWSTR(path_buf.as_mut_ptr())).0 != 0 {
+                        let mut path_buf = [0u16; MAX_PATH as usize];
+                        if SHGetPathFromIDListW(pidl, &mut path_buf).0 != 0 {
                             state.folder = wide_to_string(&path_buf);
                             _ = SetWindowTextW(
                                 hwnd,
@@ -167,7 +167,7 @@ unsafe extern "system" fn wndproc(
                         }
                         // Free the pidl with the allocator that made it:
                         // CoTaskMemFree, always, for shell-allocated pidls.
-                        CoTaskMemFree(pidl as *const _);
+                        CoTaskMemFree(Some(pidl as *const _));
                     } else {
                         _ = SetWindowTextW(hwnd, w!("e63 · canceled"));
                     }

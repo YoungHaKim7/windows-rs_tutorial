@@ -234,10 +234,10 @@ unsafe extern "system" fn wndproc(
                 // possible MessageBox below (e65: it re-enters wndproc).
                 let (died, ate) = {
                     let Some(state) = state_of(hwnd) else {
-                        return 0;
+                        return LRESULT(0);
                     };
                     if !state.alive {
-                        return 0;
+                        return LRESULT(0);
                     }
                     let died = step(state);
                     (died, state.snake[0] == state.food)
@@ -264,7 +264,7 @@ unsafe extern "system" fn wndproc(
                     }
                     update_title(hwnd);
                     _ = InvalidateRect(Some(hwnd), None, false);
-                    return 0;
+                    return LRESULT(0);
                 }
 
                 // Speed up as you eat: re-arm the timer a hair faster.

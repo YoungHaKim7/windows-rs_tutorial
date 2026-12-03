@@ -225,15 +225,15 @@ fn to_wide(value: &str) -> Vec<u16> {
 
 /// The classic number palette, index = adjacent count (0 unused).
 const NUMBER_COLORS: [COLORREF; 9] = [
-    0x00000000, // 0: empty cells draw no number
-    0x00FF0000, // 1 blue
-    0x00008000, // 2 green
-    0x000000FF, // 3 red
-    0x00800000, // 4 dark blue
-    0x00000080, // 5 dark red
-    0x00808000, // 6 teal
-    0x00000000, // 7 black
-    0x00808080, // 8 gray
+    COLORREF(0x00000000), // 0: empty cells draw no number
+    COLORREF(0x00FF0000), // 1 blue
+    COLORREF(0x00008000), // 2 green
+    COLORREF(0x000000FF), // 3 red
+    COLORREF(0x00800000), // 4 dark blue
+    COLORREF(0x00000080), // 5 dark red
+    COLORREF(0x00808000), // 6 teal
+    COLORREF(0x00000000), // 7 black
+    COLORREF(0x00808080), // 8 gray
 ];
 
 unsafe fn face_text(phase: Phase) -> &'static str {
@@ -265,7 +265,7 @@ unsafe extern "system" fn wndproc(
                 // The one control: the face/restart button, centered in
                 // the top strip.
                 let cx = COLS * CELL + 16;
-                let restart = CreateWindowExW(
+                let _restart = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!(":)"),
@@ -276,7 +276,7 @@ unsafe extern "system" fn wndproc(
                     32,
                     Some(hwnd),
                     Some(HMENU(IDC_RESTART as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");

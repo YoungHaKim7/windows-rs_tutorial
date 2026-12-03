@@ -43,7 +43,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e92_class"),
             w!("e92 · System Info — CPU, memory, screens, uptime"),
@@ -87,12 +87,12 @@ fn gather_rows() -> Vec<(String, String)> {
         // doubles up. Union reads are unsafe — you assert which variant is
         // live by knowing the API's contract (GetSystemInfo always fills
         // the struct variant on modern Windows).
-        let arch: String = match info.Anonymous.Anonymous.wProcessorArchitecture as i32 {
+        let arch: String = match info.Anonymous.Anonymous.wProcessorArchitecture {
             PROCESSOR_ARCHITECTURE_INTEL => "x86".into(),
             PROCESSOR_ARCHITECTURE_AMD64 => "x64 (Intel/AMD 64-bit)".into(),
             PROCESSOR_ARCHITECTURE_ARM64 => "ARM64".into(),
             PROCESSOR_ARCHITECTURE_ARM => "ARM32".into(),
-            other => format!("arch code {other}"),
+            other => format!("arch code {}", other.0),
         };
         rows.push(("Architecture".into(), arch));
         rows.push(("Page size".into(), format!("{} bytes", info.dwPageSize)));
@@ -175,7 +175,7 @@ unsafe extern "system" fn wndproc(
                             0,
                             0,
                             0,
-                            FW_SEMIBOLD.0,
+                            FW_SEMIBOLD.0 as i32,
                             0,
                             0,
                             0,

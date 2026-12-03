@@ -156,7 +156,7 @@ unsafe extern "system" fn wndproc(
                 state.pos.1 = state.pos.1.clamp(r, (h as f32 - r).max(r));
                 LRESULT(0)
             }
-            WM_ERASEBKGND => 1, // e26: we paint the background ourselves
+            WM_ERASEBKGND => LRESULT(1), // e26: we paint the background ourselves
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);

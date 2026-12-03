@@ -26,9 +26,8 @@
 //! Run: `cargo run -p e93_registry_settings`
 
 use windows::{
-    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::Security::*,
-    Win32::System::LibraryLoader::*, Win32::System::Registry::*, Win32::UI::WindowsAndMessaging::*,
-    core::*,
+    Win32::Foundation::*, Win32::Graphics::Gdi::*, Win32::System::LibraryLoader::*,
+    Win32::System::Registry::*, Win32::UI::WindowsAndMessaging::*, core::*,
 };
 
 /// Where our four DWORDs live. RegCreateKeyExW creates every missing level
@@ -56,7 +55,7 @@ fn main() {
             None,                    // reserved, must be None
             PCWSTR::null(),          // no class string
             REG_OPTION_NON_VOLATILE, // a normal (on-disk) key
-            (KEY_READ | KEY_WRITE) as REGSAM,
+            KEY_READ | KEY_WRITE,
             None, // default security
             &mut hkey,
             None, // don't care if it was created vs opened
@@ -137,7 +136,7 @@ unsafe fn read_dword(hkey: HKEY, name: PCWSTR) -> Option<u32> {
             name,
             None,
             None,
-            Some(&mut data as *mut u32 as LPBYTE),
+            Some(&mut data as *mut u32 as *mut u8),
             Some(&mut size),
         );
         (status == ERROR_SUCCESS).then_some(data)
@@ -148,14 +147,7 @@ unsafe fn read_dword(hkey: HKEY, name: PCWSTR) -> Option<u32> {
 /// should never take the app down).
 unsafe fn write_dword(hkey: HKEY, name: PCWSTR, value: u32) {
     unsafe {
-        _ = RegSetValueExW(
-            hkey,
-            name,
-            None,
-            REG_DWORD,
-            Some(&value as *const u32 as *const u8),
-            std::mem::size_of::<u32>() as u32,
-        );
+        _ = RegSetValueExW(hkey, name, None, REG_DWORD, Some(&value.to_ne_bytes()));
     }
 }
 

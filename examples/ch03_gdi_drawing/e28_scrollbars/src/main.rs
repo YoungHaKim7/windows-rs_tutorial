@@ -233,7 +233,7 @@ unsafe extern "system" fn wndproc(
                 let code = if delta < 0 { SB_LINEDOWN } else { SB_LINEUP };
                 let notches = delta.unsigned_abs() as usize / WHEEL_DELTA as usize;
                 for _ in 0..notches.max(1) * 3 {
-                    on_scroll(hwnd, SB_VERT, SCROLLBAR_COMMAND(code));
+                    on_scroll(hwnd, SB_VERT, code);
                 }
                 state.ypos = GetScrollPos(hwnd, SB_VERT);
                 LRESULT(0)

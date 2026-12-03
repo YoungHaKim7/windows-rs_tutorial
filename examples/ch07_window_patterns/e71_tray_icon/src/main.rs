@@ -126,18 +126,18 @@ fn copy_into_fixed(target: &mut [u16], text: &str) {
 /// One call, all verbs: fill the struct, pick NIM_*.
 unsafe fn shell_notify(
     hwnd: HWND,
-    verb: u32,
-    flags: u32,
+    verb: NOTIFY_ICON_MESSAGE,
+    flags: NOTIFY_ICON_DATA_FLAGS,
     tip: Option<&str>,
     info: Option<(&str, &str)>,
 ) {
     unsafe {
         let mut nid = NOTIFYICONDATAW {
             cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
-            hWnd: hwnd,                           // who receives the callback message
-            uID: TRAY_ID,                         // our id among this window's icons
-            uFlags: flags,                        // which members of this struct are meaningful
-            uCallbackMessage: WM_APP_TRAY as u32, // mouse events arrive as this
+            hWnd: hwnd,                    // who receives the callback message
+            uID: TRAY_ID,                  // our id among this window's icons
+            uFlags: flags,                 // which members of this struct are meaningful
+            uCallbackMessage: WM_APP_TRAY, // mouse events arrive as this
             hIcon: LoadIconW(None, IDI_APPLICATION).expect("LoadIconW failed"),
             ..Default::default()
         };
@@ -153,7 +153,7 @@ unsafe fn shell_notify(
             nid.dwInfoFlags = NIIF_NONE;
         }
 
-        _ = Shell_NotifyIconW(verb, &mut nid);
+        _ = Shell_NotifyIconW(verb, &nid);
     }
 }
 
@@ -186,7 +186,7 @@ unsafe extern "system" fn wndproc(
             // Minimizing hides the window instead — the tray icon is now
             // the only way back. (Real apps do this behind a setting.)
             WM_SIZE => {
-                if wparam.0 as i32 == SIZE_MINIMIZED {
+                if wparam.0 as u32 == SIZE_MINIMIZED {
                     _ = ShowWindow(hwnd, SW_HIDE);
                 }
                 LRESULT(0)
@@ -196,7 +196,7 @@ unsafe extern "system" fn wndproc(
             // Contract: wparam = icon id, lparam = the mouse message that
             // happened over the icon (as the LOWORD).
             WM_APP_TRAY => {
-                let mouse_msg = (lparam.0 & 0xffff) as i32;
+                let mouse_msg = (lparam.0 & 0xffff) as u32;
                 match mouse_msg {
                     // Left click → restore. The quirk: a tray click does
                     // NOT make you the foreground window, so the restored
@@ -319,7 +319,7 @@ unsafe extern "system" fn wndproc(
                 // Remove the icon BEFORE the window dies. If you skip this,
                 // a ghost icon lingers in the tray: Windows only reaps it
                 // when the next hover exposes the dead callback target.
-                shell_notify(hwnd, NIM_DELETE, 0, None, None);
+                shell_notify(hwnd, NIM_DELETE, NOTIFY_ICON_DATA_FLAGS(0), None, None);
                 PostQuitMessage(0);
                 LRESULT(0)
             }

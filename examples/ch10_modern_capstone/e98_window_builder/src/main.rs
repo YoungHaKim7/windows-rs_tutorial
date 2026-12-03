@@ -191,7 +191,7 @@ fn main() {
                         let hdc = BeginPaint(hwnd, &mut ps);
                         let mut rect = RECT::default();
                         _ = GetClientRect(hwnd, &mut rect);
-                        let text =
+                        let mut text =
                             to_wide("Hello, builder! \u{2014} click to repaint, close to quit.");
                         _ = SetBkMode(hdc, TRANSPARENT);
                         let text_len = text.len() - 1; // drop the NUL from the length

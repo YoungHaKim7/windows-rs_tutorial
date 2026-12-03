@@ -257,11 +257,11 @@ unsafe extern "system" fn wndproc(
                     26,
                     Some(hwnd),
                     Some(HMENU(IDC_ENTRY as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
-                let add = CreateWindowExW(
+                let _add = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!("Add"),
@@ -272,11 +272,11 @@ unsafe extern "system" fn wndproc(
                     26,
                     Some(hwnd),
                     Some(HMENU(IDC_ADD as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
-                let list = CreateWindowExW(
+                let _list = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
                     w!("LISTBOX"),
                     w!(""),
@@ -287,13 +287,13 @@ unsafe extern "system" fn wndproc(
                     0, // sized in layout()
                     Some(hwnd),
                     Some(HMENU(IDC_LIST as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
 
                 // STATUSCLASSNAMEW = "msctls_statusbar32" (e53).
-                let status = CreateWindowExW(
+                let _status = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     STATUSCLASSNAMEW,
                     w!(""),
@@ -304,7 +304,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     Some(hwnd),
                     Some(HMENU(IDC_STATUS as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
@@ -325,7 +325,7 @@ unsafe extern "system" fn wndproc(
                 let id = wparam.0 & 0xffff;
 
                 match id {
-                    IDC_ADD if notification == BN_CLICKED => {
+                    IDC_ADD if notification == BN_CLICKED as i32 => {
                         let entry = GetDlgItem(Some(hwnd), IDC_ENTRY as i32).unwrap();
                         let len = SendMessageW(entry, WM_GETTEXTLENGTH, None, None).0 as usize;
                         let mut buf = vec![0u16; len + 1];
@@ -343,12 +343,14 @@ unsafe extern "system" fn wndproc(
                             }
                             refill_list(hwnd);
                         }
-                        _ = SetFocus(Some(GetDlgItem(Some(hwnd), IDC_ENTRY as i32)));
+                        _ = SetFocus(Some(
+                            GetDlgItem(Some(hwnd), IDC_ENTRY as i32).expect("GetDlgItem failed"),
+                        ));
                         LRESULT(0)
                     }
 
                     // Double-click = toggle. LBN_DBLCLK needs LBS_NOTIFY.
-                    IDC_LIST if notification == LBN_DBLCLK => {
+                    IDC_LIST if notification == LBN_DBLCLK as i32 => {
                         let list = GetDlgItem(Some(hwnd), IDC_LIST as i32).unwrap();
                         let sel = SendMessageW(list, LB_GETCURSEL, None, None).0 as i32;
                         if sel >= 0 {

@@ -201,7 +201,7 @@ unsafe extern "system" fn wndproc(
                     0, // sized by layout()
                     Some(hwnd),
                     Some(HMENU(1001usize as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
@@ -216,7 +216,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     Some(hwnd),
                     Some(HMENU(1003usize as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
@@ -232,7 +232,7 @@ unsafe extern "system" fn wndproc(
                     0,
                     Some(hwnd),
                     Some(HMENU(1002usize as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
@@ -310,23 +310,22 @@ unsafe extern "system" fn splitter_wndproc(
             WM_MOUSEMOVE => {
                 // Dragging = "we hold the capture". GetCapture() is the
                 // stateless way to ask; no bool needed anywhere.
-                if GetCapture() == hwnd {
-                    let parent = GetParent(hwnd);
-                    if !parent.is_invalid() {
-                        // The splitter's own client x is useless (0..6) —
-                        // we need the pointer in PARENT coordinates.
-                        // Screen coordinates are the neutral ground: take
-                        // the cursor position, then map it into the parent.
-                        let mut pt = POINT { x: 0, y: 0 };
-                        _ = GetCursorPos(&mut pt);
-                        _ = MapWindowPoints(None, Some(parent), &mut pt, 1);
-                        // (MapWindowPoints(None, ...) means "from screen".)
+                if GetCapture() == hwnd
+                    && let Ok(parent) = GetParent(hwnd)
+                {
+                    // The splitter's own client x is useless (0..6) —
+                    // we need the pointer in PARENT coordinates.
+                    // Screen coordinates are the neutral ground: take
+                    // the cursor position, then map it into the parent.
+                    let mut pt = POINT { x: 0, y: 0 };
+                    _ = GetCursorPos(&mut pt);
+                    _ = MapWindowPoints(None, Some(parent), &mut [pt]);
+                    // (MapWindowPoints(None, ...) means "from screen".)
 
-                        // Hand the request to the parent — SEND, not POST:
-                        // layout lands synchronously, so the panes track
-                        // the cursor with no lag or queue pile-up.
-                        SendMessageW(parent, WM_APP_SPLIT as u32, Some(WPARAM(pt.x)), None);
-                    }
+                    // Hand the request to the parent — SEND, not POST:
+                    // layout lands synchronously, so the panes track
+                    // the cursor with no lag or queue pile-up.
+                    SendMessageW(parent, WM_APP_SPLIT, Some(WPARAM(pt.x as usize)), None);
                 }
                 LRESULT(0)
             }

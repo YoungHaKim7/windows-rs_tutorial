@@ -80,7 +80,7 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
-        let toggle = CreateWindowExW(
+        let _toggle = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Show / hide the modeless dialog"),
@@ -106,7 +106,7 @@ fn main() {
             // meaning "consumed". Everything else falls through to the
             // ordinary Translate/Dispatch path.
             if !(*state).hwnd_dialog.is_invalid()
-                && IsDialogMessageW((*state).hwnd_dialog, &mut message).0 != 0
+                && IsDialogMessageW((*state).hwnd_dialog, &message).0 != 0
             {
                 continue;
             }
@@ -233,15 +233,14 @@ unsafe extern "system" fn dlgproc(
             }
             WM_COMMAND => {
                 let id = (wparam.0 & 0xffff) as u32;
-                match id {
+                match id as i32 {
                     IDC_BANNER => {
                         // Reach across to the OWNER's state: GetParent gives
                         // the window that owns this dialog, and its
                         // GWLP_USERDATA carries the same State the main
                         // wndproc sees. Two windows, one struct.
                         if let Some(state) = state_of(GetParent(hdlg).unwrap()) {
-                            state.banner =
-                                IsDlgButtonChecked(hdlg, IDC_BANNER) == BST_CHECKED.0 as u32;
+                            state.banner = IsDlgButtonChecked(hdlg, IDC_BANNER) == BST_CHECKED.0;
                             _ = InvalidateRect(GetParent(hdlg).ok(), None, true);
                         }
                         1
@@ -305,7 +304,7 @@ unsafe extern "system" fn wndproc(
                             build_template().as_lpcdlgtemplate(),
                             Some(hwnd),
                             Some(dlgproc),
-                            0,
+                            LPARAM(0),
                         )
                         .expect("CreateDialogIndirectParamW failed");
                         state.hwnd_dialog = dialog;

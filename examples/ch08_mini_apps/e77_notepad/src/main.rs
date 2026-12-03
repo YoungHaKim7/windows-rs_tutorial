@@ -282,7 +282,7 @@ unsafe extern "system" fn wndproc(
                     0, // WM_SIZE below owns the geometry
                     Some(hwnd),
                     Some(HMENU(IDC_EDIT as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");

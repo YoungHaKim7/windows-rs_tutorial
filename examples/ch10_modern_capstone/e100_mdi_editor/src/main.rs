@@ -175,7 +175,7 @@ unsafe extern "system" fn frame_wndproc(
                 // hWindowMenu is a plain HANDLE — a raw-pointer alias, cast.
                 let window_menu = GetSubMenu(GetMenu(hwnd), 1);
                 let ccs = CLIENTCREATESTRUCT {
-                    hWindowMenu: window_menu as HANDLE,
+                    hWindowMenu: HANDLE(window_menu.0),
                     idFirstChild: IDM_FIRSTCHILD, // ids for "1 doc", "2 doc"...
                 };
 
@@ -220,15 +220,17 @@ unsafe extern "system" fn frame_wndproc(
                             // PCWSTR borrowed from the HSTRING above (kept
                             // alive by the local until SendMessageW returns).
                             szTitle: PCWSTR::from_raw(title.as_ptr()),
-                            hOwner: GetModuleHandleW(PCWSTR::null())
-                                .expect("GetModuleHandleW failed")
-                                .into() as HANDLE,
+                            hOwner: HANDLE(
+                                GetModuleHandleW(PCWSTR::null())
+                                    .expect("GetModuleHandleW failed")
+                                    .0,
+                            ),
                             x: CW_USEDEFAULT,
                             y: CW_USEDEFAULT,
                             cx: CW_USEDEFAULT,
                             cy: CW_USEDEFAULT,
-                            style: 0, // MDI defaults (WS_CHILD etc.) are added by the client
-                            lParam: 0,
+                            style: WINDOW_STYLE(0), // MDI defaults (WS_CHILD etc.) are added by the client
+                            lParam: LPARAM(0),
                         };
                         _ = SendMessageW(
                             state.hwnd_client,
@@ -258,9 +260,10 @@ unsafe extern "system" fn frame_wndproc(
                         // the client IS a document — but this loop is the
                         // classic Petzold idiom.)
                         loop {
-                            let active =
-                                SendMessageW(state.hwnd_client, WM_MDIGETACTIVE, None, None)
-                                    as HWND;
+                            let active = HWND(
+                                SendMessageW(state.hwnd_client, WM_MDIGETACTIVE, None, None).0
+                                    as *mut _,
+                            );
                             if active.is_invalid() {
                                 break;
                             }
@@ -340,7 +343,7 @@ unsafe extern "system" fn doc_wndproc(
                 // lparam reuses the WM_MDICREATESTRUCTW (in its lParam
                 // field) — we only need the HINSTANCE back out.
                 let cs = lparam.0 as *const CREATESTRUCTW;
-                let edit = CreateWindowExW(
+                let _edit = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
                     w!("EDIT"),
                     w!(""),

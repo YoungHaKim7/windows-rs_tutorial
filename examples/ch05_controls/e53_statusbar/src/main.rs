@@ -168,12 +168,7 @@ unsafe extern "system" fn wndproc(
             // one line is the difference between a bar that hugs the
             // bottom edge on every resize and one that hovers mid-air.
             WM_SIZE => {
-                SendMessageW(
-                    state.hwnd_status,
-                    WM_SIZE,
-                    Some(WPARAM(wparam)),
-                    Some(LPARAM(lparam as isize)),
-                );
+                SendMessageW(state.hwnd_status, WM_SIZE, Some(wparam), Some(lparam));
                 LRESULT(0)
             }
             WM_MOUSEMOVE => {

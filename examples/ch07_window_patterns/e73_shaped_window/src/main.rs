@@ -156,7 +156,7 @@ unsafe fn apply_shape(hwnd: HWND) {
                 // WINDING vs ALTERNATE: for a simple star outline both
                 // fill the pentagon center; WINDING is the safe default
                 // whenever a polygon might touch or cross itself.
-                let rgn = CreatePolygonRgn(pts.as_ptr(), pts.len() as i32, WINDING);
+                let rgn = CreatePolygonRgn(&pts, WINDING);
                 if SetWindowRgn(hwnd, Some(rgn), true) == 0 {
                     _ = DeleteObject(rgn.into());
                 }

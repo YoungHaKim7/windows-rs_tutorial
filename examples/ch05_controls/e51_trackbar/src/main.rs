@@ -104,8 +104,10 @@ fn main() {
         SendMessageW(
             track,
             TBM_SETRANGE,
-            1, // TRUE: redraw after setting the range
-            ((VOLUME_MIN as usize) | ((VOLUME_MAX as usize) << 16)) as LPARAM,
+            Some(WPARAM(1)), // TRUE: redraw after setting the range
+            Some(LPARAM(
+                (VOLUME_MIN as isize) | ((VOLUME_MAX as isize) << 16),
+            )),
         );
         // Park the thumb somewhere visible.
         SendMessageW(track, TBM_SETPOS, Some(WPARAM(1)), Some(LPARAM(30))); // wparam=redraw, lparam=pos

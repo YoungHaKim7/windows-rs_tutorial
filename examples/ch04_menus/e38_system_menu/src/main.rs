@@ -97,6 +97,10 @@ fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
     COLORREF((red as u32) | ((green as u32) << 8) | ((blue as u32) << 16))
 }
 
+fn to_wide(value: &str) -> Vec<u16> {
+    value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
 unsafe extern "system" fn wndproc(
     hwnd: HWND,
     message: u32,
@@ -139,12 +143,13 @@ unsafe extern "system" fn wndproc(
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = SetTextColor(hdc, rgb(0x30, 0x30, 0x30));
                 let mut hint = rc;
+                let mut wide = to_wide(
+                    "Click the icon at the top-left (or press Alt+Space):\na separator and \"About the system menu\" sit under the built-ins.",
+                );
+                let wide_len = wide.len() - 1; // drop the NUL from the length
                 DrawTextW(
                     hdc,
-                    w!(
-                        "Click the icon at the top-left (or press Alt+Space):\na separator and \"About the system menu\" sit under the built-ins."
-                    ),
-                    -1,
+                    &mut wide[..wide_len],
                     &mut hint,
                     DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                 );

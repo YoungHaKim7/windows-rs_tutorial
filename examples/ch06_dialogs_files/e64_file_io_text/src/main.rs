@@ -78,7 +78,7 @@ fn main() {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
         // ---- Button row ------------------------------------------------------
-        let open = CreateWindowExW(
+        let _open = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Open..."),
@@ -93,7 +93,7 @@ fn main() {
             None,
         )
         .expect("CreateWindowExW failed");
-        let save = CreateWindowExW(
+        let _save = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Save as..."),
@@ -142,7 +142,7 @@ fn main() {
             WINDOW_EX_STYLE(0),
             w!("STATIC"),
             w!("untitled — open or type, then save"),
-            WS_CHILD | WS_VISIBLE | SS_LEFT,
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | SS_LEFT.0),
             0,
             0,
             200,

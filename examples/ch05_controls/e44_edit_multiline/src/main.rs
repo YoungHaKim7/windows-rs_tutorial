@@ -75,8 +75,14 @@ fn main() {
             WS_EX_CLIENTEDGE,
             w!("EDIT"),
             w!(""),
-            (WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL)
-                as u32,
+            WINDOW_STYLE(
+                WS_CHILD.0
+                    | WS_VISIBLE.0
+                    | ES_MULTILINE as u32
+                    | ES_AUTOVSCROLL as u32
+                    | ES_WANTRETURN as u32
+                    | WS_VSCROLL.0,
+            ),
             20,
             20,
             500,

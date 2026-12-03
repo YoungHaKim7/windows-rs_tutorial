@@ -202,12 +202,13 @@ unsafe extern "system" fn wndproc(
                     _ = SetBkMode(hdc, TRANSPARENT);
                     _ = SetTextColor(hdc, rgb(0x30, 0x30, 0x30));
                     let mut hint = rc;
+                    let mut wide = to_wide(
+                        "Right-click anywhere (or press Shift+F10) for a context menu.\n\nTPM_RETURNCMD makes TrackPopupMenu return the pick instead of posting WM_COMMAND.",
+                    );
+                    let wide_len = wide.len() - 1; // drop the NUL from the length
                     DrawTextW(
                         hdc,
-                        w!(
-                            "Right-click anywhere (or press Shift+F10) for a context menu.\n\nTPM_RETURNCMD makes TrackPopupMenu return the pick instead of posting WM_COMMAND."
-                        ),
-                        -1,
+                        &mut wide[..wide_len],
                         &mut hint,
                         DT_CENTER | DT_VCENTER | DT_WORDBREAK,
                     );

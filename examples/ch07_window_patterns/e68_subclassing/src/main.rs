@@ -87,7 +87,7 @@ fn main() {
         // ES_NUMBER is a style bit the edit control itself enforces: it
         // swallows every non-digit keystroke for you. Convenient — but the
         // alphabet is hard-wired to decimal digits, and that is all you get.
-        let decimal = CreateWindowExW(
+        let _ = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("EDIT"),
             w!("123"),
@@ -186,7 +186,7 @@ unsafe extern "system" fn hex_edit_proc(
             if !allowed {
                 // Reject: report "handled, do nothing". The edit never sees
                 // the character. (Beeper niceties like MessageBeep left out.)
-                if let Some(state) = state_of(GetParent(hwnd)) {
+                if let Some(state) = state_of(GetParent(hwnd).expect("GetParent failed")) {
                     state.rejected += 1;
                     _ = InvalidateRect(GetParent(hwnd).ok(), None, true);
                 }

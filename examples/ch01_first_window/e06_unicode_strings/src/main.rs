@@ -46,7 +46,7 @@ fn main() {
             GetTickCount64()
         ));
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e06_class"), // technique 1: compile-time literal
             PCWSTR::from_raw(title_wide.as_ptr()), // technique 2: runtime

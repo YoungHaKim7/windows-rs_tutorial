@@ -60,7 +60,7 @@ fn main() {
         )
         .expect("CreateWindowExW failed");
 
-        let open = CreateWindowExW(
+        let _open = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Open..."),

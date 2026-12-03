@@ -84,7 +84,7 @@ fn main() {
         _ = SetWindowTextW(edit, w!("hello from the EDIT control"));
         _ = SetFocus(Some(edit));
 
-        let save = CreateWindowExW(
+        let _save = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Save as..."),

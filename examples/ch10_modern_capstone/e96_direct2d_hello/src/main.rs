@@ -61,19 +61,14 @@ fn main() {
             .expect("CoInitializeEx");
 
         // ---- The D2D1 factory: the root object everything else comes from.
-        // SINGLE_THREADED is cheaper and correct for one UI thread. Note the
-        // raw ABI shape: out-param of *mut c_void, then transmuted into the
-        // typed interface via Interface::from_raw.
-        let mut raw: *mut core::ffi::c_void = std::ptr::null_mut();
-        D2D1CreateFactory(
+        // SINGLE_THREADED is cheaper and correct for one UI thread. The
+        // generic binding takes the IID from the type annotation and returns
+        // the typed interface directly — no raw out-param to juggle.
+        let factory: ID2D1Factory = D2D1CreateFactory(
             D2D1_FACTORY_TYPE_SINGLE_THREADED,
-            &ID2D1Factory::IID,
-            Some(&D2D1_FACTORY_OPTIONS::default()),
-            &mut raw,
+            Some(&D2D1_FACTORY_OPTIONS::default() as *const _),
         )
-        .ok()
         .expect("D2D1CreateFactory");
-        let factory: ID2D1Factory = Interface::from_raw(raw);
 
         let instance = GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
 
@@ -275,7 +270,7 @@ unsafe extern "system" fn wndproc(
                 // EndDraw returns everything that went wrong during the
                 // batch. D2DERR_RECREATE_TARGET = device lost: throw the
                 // target away and let the next WM_PAINT build a fresh one.
-                if let Err(err) = target.EndDraw(None, None).ok()
+                if let Err(err) = target.EndDraw(None, None)
                     && err.code() == D2DERR_RECREATE_TARGET
                 {
                     state.target = None;

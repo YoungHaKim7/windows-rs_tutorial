@@ -35,7 +35,7 @@ use windows::{
 /// 20 from 20H1 on. The vendored constant is 20; we also poke 19 so the
 /// example behaves on old builds. (Both are DWORD attributes = a u32 that
 /// must stay alive for the duration of the call.)
-const DWMWA_USE_IMMERSIVE_DARK_MODE_19: u32 = 19;
+const DWMWA_USE_IMMERSIVE_DARK_MODE_19: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(19);
 
 #[derive(Default)]
 struct State {
@@ -107,7 +107,7 @@ fn to_wide(value: &str) -> Vec<u16> {
 /// Thin wrapper: one attribute, one value, result ignored. HRESULTs are
 /// #[must_use] here — `.ok()` into a discarded Result makes the intent
 /// ("failure is fine") visible to both the reader and the compiler.
-unsafe fn set_dword_attribute(hwnd: HWND, attribute: u32, value: u32) {
+unsafe fn set_dword_attribute(hwnd: HWND, attribute: DWMWINDOWATTRIBUTE, value: u32) {
     unsafe {
         _ = DwmSetWindowAttribute(
             hwnd,
@@ -134,8 +134,8 @@ unsafe fn apply_theme(hwnd: HWND) {
         // 2) Explicit caption + text colors (Win11+; silently no-ops
         //    below). DWMWA_COLOR_DEFAULT hands the choice back to the OS.
         if state.dark {
-            set_dword_attribute(hwnd, DWMWA_CAPTION_COLOR, rgb(0x20, 0x20, 0x20));
-            set_dword_attribute(hwnd, DWMWA_TEXT_COLOR, rgb(0xF0, 0xF0, 0xF0));
+            set_dword_attribute(hwnd, DWMWA_CAPTION_COLOR, rgb(0x20, 0x20, 0x20).0);
+            set_dword_attribute(hwnd, DWMWA_TEXT_COLOR, rgb(0xF0, 0xF0, 0xF0).0);
         } else {
             set_dword_attribute(hwnd, DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT);
             set_dword_attribute(hwnd, DWMWA_TEXT_COLOR, DWMWA_COLOR_DEFAULT);

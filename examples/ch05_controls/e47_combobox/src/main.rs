@@ -158,7 +158,7 @@ unsafe extern "system" fn wndproc(
 
                     // Step 1: which index is selected? -1 = nothing selected.
                     let index = SendMessageW(combo, CB_GETCURSEL, None, None).0 as i32;
-                    if index < LRESULT(0) {
+                    if index < 0 {
                         return LRESULT(0);
                     }
 
@@ -213,7 +213,7 @@ unsafe extern "system" fn wndproc(
 
                 let label = to_wide(&format!(
                     "{} — RGB 0x{:06X}",
-                    COLORS[state.selected].0, COLORS[state.selected].1
+                    COLORS[state.selected].0, COLORS[state.selected].1.0
                 ));
                 _ = SetBkMode(hdc, TRANSPARENT);
                 _ = TextOutW(hdc, 20, 46, &label[..label.len() - 1]);

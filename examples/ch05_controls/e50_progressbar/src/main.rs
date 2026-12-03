@@ -116,7 +116,7 @@ fn main() {
             WINDOW_EX_STYLE(0),
             w!("msctls_progress32"),
             w!(""),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | PBS_MARQUEE as u32),
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | PBS_MARQUEE),
             20,
             120,
             420,

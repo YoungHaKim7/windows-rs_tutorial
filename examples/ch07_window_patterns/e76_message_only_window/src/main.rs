@@ -84,7 +84,7 @@ fn main() {
             WINDOW_EX_STYLE(0),
             w!("e76_worker"),
             w!("invisible mailbox"), // name findable via FindWindowEx
-            WINDOW_EX_STYLE(0),      // no styles — it never shows anything
+            WINDOW_STYLE(0),         // no styles — it never shows anything
             0,
             0,
             0,
@@ -173,9 +173,9 @@ unsafe extern "system" fn wndproc(
                     };
                     _ = PostMessageW(
                         Some(state.worker),
-                        msg as u32,
-                        WPARAM(state.sent),
-                        LPARAM((state.sent as isize * TICK_MS as isize)),
+                        msg,
+                        WPARAM(state.sent as usize),
+                        LPARAM(state.sent as isize * TICK_MS as isize),
                     );
                     _ = InvalidateRect(Some(hwnd), None, false);
                 }
@@ -245,13 +245,16 @@ unsafe extern "system" fn worker_wndproc(
         // constants are i32, like all WM_* constants in this crate.
         match message {
             WM_APP_PING => {
-                println!("[mailbox] PING  #{} ({} ms since start)", wparam, lparam);
+                println!(
+                    "[mailbox] PING  #{} ({} ms since start)",
+                    wparam.0, lparam.0
+                );
                 LRESULT(0)
             }
             WM_APP_NOTE => {
                 println!(
                     "[mailbox] NOTE  #{} ({} ms since start) — same queue, different id",
-                    wparam, lparam
+                    wparam.0, lparam.0
                 );
                 LRESULT(0)
             }

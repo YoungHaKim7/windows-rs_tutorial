@@ -36,7 +36,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e11_class"),
             w!("e11 · Message Loop — watch the console"),
@@ -114,8 +114,8 @@ fn print_message(where_: &str, msg: &MSG) {
         "[{where_:5}] {:<18} hwnd={:?} wparam={:#010x} lparam={:#014x}",
         message_name(msg.message),
         msg.hwnd,
-        msg.wParam,
-        msg.lParam
+        msg.wParam.0,
+        msg.lParam.0
     );
 }
 

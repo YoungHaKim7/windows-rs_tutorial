@@ -43,7 +43,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e86_class"),
             w!("e86 · Analog Clock"),
@@ -195,7 +195,7 @@ unsafe extern "system" fn wndproc(
                 LRESULT(0)
             }
 
-            WM_ERASEBKGND => 1, // e26: we own the erase, no white flash
+            WM_ERASEBKGND => LRESULT(1), // e26: we own the erase, no white flash
 
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
@@ -207,8 +207,7 @@ unsafe extern "system" fn wndproc(
                 if w > 0 && h > 0 {
                     // The time is read ONCE per frame — all three hands
                     // (and the date) belong to the same instant.
-                    let mut now = SYSTEMTIME::default();
-                    GetLocalTime(&mut now);
+                    let now = GetLocalTime();
 
                     // e26 double buffer: draw offscreen, BitBlt once.
                     let memdc = CreateCompatibleDC(Some(hdc));

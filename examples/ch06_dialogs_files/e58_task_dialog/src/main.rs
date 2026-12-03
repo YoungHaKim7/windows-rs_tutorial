@@ -71,7 +71,7 @@ fn main() {
         let state = Box::into_raw(Box::<State>::default());
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
 
-        let ask = CreateWindowExW(
+        let _ask = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Ask me anything"),
@@ -113,10 +113,10 @@ unsafe extern "system" fn callback(
     lprefdata: isize,
 ) -> HRESULT {
     unsafe {
-        if notification == TDN_BUTTON_CLICKED {
+        if notification == TDN_BUTTON_CLICKED.0 as u32 {
             // wparam = the clicked button id (ours, or IDCANCEL=2 for the
             // auto-added cancel). Record it on the main window.
-            if let Some(state) = state_of(lprefdata as HWND) {
+            if let Some(state) = state_of(HWND(lprefdata as *mut _)) {
                 state.last_clicked = wparam.0 as i32;
             }
         }
@@ -164,7 +164,7 @@ unsafe fn run_task_dialog(owner: HWND) -> (i32, bool) {
         // only TDF_VERIFICATION_FLAG_CHECKED, which would pre-tick it).
         config.pszVerificationText = w!("Remember my choice");
         config.pfCallback = Some(callback);
-        config.lpCallbackData = owner as isize; // smuggled to the callback
+        config.lpCallbackData = owner.0 as isize; // smuggled to the callback
 
         let mut selection = 0i32; // out: the clicked button id
         let mut verified = BOOL::default(); // out: checkbox state
@@ -174,7 +174,6 @@ unsafe fn run_task_dialog(owner: HWND) -> (i32, bool) {
             None, // out: radio button (not used here)
             Some(&mut verified),
         )
-        .ok()
         .expect("TaskDialogIndirect failed");
 
         (selection, verified.0 != 0)
@@ -201,7 +200,7 @@ unsafe extern "system" fn wndproc(
                     let what = match selection {
                         IDB_SAVE => "save",
                         IDB_DISCARD => "discard",
-                        IDCANCEL => "cancel",
+                        sel if sel == IDCANCEL.0 => "cancel",
                         _ => "???",
                     };
                     _ = SetWindowTextW(

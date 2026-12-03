@@ -105,11 +105,7 @@ fn main() {
             w!("msctls_updown32"),
             w!(""),
             WINDOW_STYLE(
-                WS_CHILD.0
-                    | WS_VISIBLE.0
-                    | UDS_SETBUDDYINT as u32
-                    | UDS_ALIGNRIGHT as u32
-                    | UDS_ARROWKEYS as u32,
+                WS_CHILD.0 | WS_VISIBLE.0 | UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS,
             ),
             0,
             0,
@@ -130,7 +126,7 @@ fn main() {
         SendMessageW(updown, UDM_SETRANGE32, None, Some(LPARAM(99)));
 
         // Buttons to prove the buddy text really is the value.
-        let show = CreateWindowExW(
+        let _show = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Show value"),
@@ -145,7 +141,7 @@ fn main() {
             None,
         )
         .expect("CreateWindowExW failed");
-        let double = CreateWindowExW(
+        let _double = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("BUTTON"),
             w!("Double it (writes back)"),
@@ -205,7 +201,7 @@ unsafe extern "system" fn wndproc(
         match message {
             WM_COMMAND => {
                 let notification = ((wparam.0 >> 16) & 0xffff) as u32;
-                let control_id = (wparam.0 & 0xffff) as u32;
+                let control_id = (wparam.0 & 0xffff) as i32;
                 if notification != BN_CLICKED {
                     return LRESULT(0);
                 }

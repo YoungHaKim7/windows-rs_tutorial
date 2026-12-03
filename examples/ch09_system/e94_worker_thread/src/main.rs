@@ -195,7 +195,7 @@ fn start_work(hwnd: HWND, cancel: Arc<AtomicBool>) {
 
     std::thread::spawn(move || {
         unsafe {
-            let hwnd = target as HWND; // ...and back again, inside the thread
+            let hwnd = HWND(target as *mut _); // ...and back again, inside the thread
             let mut cancelled = false;
 
             for step in 0..=CHUNKS {
@@ -217,7 +217,7 @@ fn start_work(hwnd: HWND, cancel: Arc<AtomicBool>) {
                 let percent = step * 100 / CHUNKS;
                 _ = PostMessageW(
                     Some(hwnd),
-                    WM_APP_PROGRESS as u32,
+                    WM_APP_PROGRESS,
                     WPARAM(percent as usize),
                     LPARAM(0),
                 );
@@ -226,7 +226,7 @@ fn start_work(hwnd: HWND, cancel: Arc<AtomicBool>) {
             // Mailbox drop #2: finished (or cancelled — wparam says which).
             _ = PostMessageW(
                 Some(hwnd),
-                WM_APP_DONE as u32,
+                WM_APP_DONE,
                 WPARAM(cancelled as usize),
                 LPARAM(0),
             );

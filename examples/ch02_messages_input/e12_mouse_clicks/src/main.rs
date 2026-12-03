@@ -38,7 +38,7 @@ fn main() {
         };
         debug_assert!(RegisterClassW(&wc) != 0);
 
-        let hwnd = CreateWindowExW(
+        let _hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e12_class"),
             w!("e12 · Mouse Clicks — minimize/restore me"),
@@ -107,7 +107,7 @@ unsafe extern "system" fn wndproc(
                 // wparam's bits are the modifiers held at click time:
                 // MK_SHIFT / MK_CONTROL / MK_LBUTTON ... (e18 covers
                 // keyboard-state queries in depth).
-                let modifiers = if wparam.0 & MK_SHIFT as usize != 0 {
+                let modifiers = if wparam.0 & MK_SHIFT.0 as usize != 0 {
                     "+SHIFT"
                 } else {
                     ""

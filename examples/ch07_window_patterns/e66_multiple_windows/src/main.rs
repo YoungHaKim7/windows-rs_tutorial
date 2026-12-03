@@ -41,10 +41,10 @@ static LIVE_NOTES: AtomicUsize = AtomicUsize::new(0);
 
 /// Sticky-note pastel palette. Each note owns one brush created for it.
 const NOTE_COLORS: [COLORREF; 4] = [
-    0x0082_E0FF, // yellow  (COLORREF is 0x00BBGGRR)
-    0x00A8_E7B4, // green
-    0x00E7_D4A8, // blue
-    0x00C8_B0E7, // pink
+    COLORREF(0x0082_E0FF), // yellow  (COLORREF is 0x00BBGGRR)
+    COLORREF(0x00A8_E7B4), // green
+    COLORREF(0x00E7_D4A8), // blue
+    COLORREF(0x00C8_B0E7), // pink
 ];
 
 const IDC_NEW_NOTE: i32 = 1001;
@@ -162,7 +162,7 @@ unsafe fn spawn_note(owner: HWND, instance: HINSTANCE, id: u32) {
         let x = 140 + (jitter % 200) + (id as i32 % 4) * 40;
         let y = 140 + ((jitter / 7) % 150) + (id as i32 % 4) * 30;
 
-        let note = CreateWindowExW(
+        let _ = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("e66_note"),
             w!("note"),
@@ -179,7 +179,7 @@ unsafe fn spawn_note(owner: HWND, instance: HINSTANCE, id: u32) {
             170,
             Some(owner), // owner (no WS_CHILD → ownership, not parenting)
             None,
-            Some(instance.into()),
+            Some(instance),
             Some(state as *const _),
         )
         .expect("CreateWindowExW failed");
@@ -217,8 +217,8 @@ unsafe extern "system" fn main_wndproc(
                     Some(hwnd),
                     // The hmenu parameter doubles as the CHILD CONTROL ID
                     // for WS_CHILD windows — smuggled in as a fake HMENU.
-                    Some(IDC_NEW_NOTE as *mut _), // child id
-                    Some(instance.into()),
+                    Some(HMENU(IDC_NEW_NOTE as *mut _)), // child id
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
@@ -236,15 +236,16 @@ unsafe extern "system" fn main_wndproc(
             WM_COMMAND => {
                 // wparam low word = control id, high word = notification.
                 if (wparam.0 & 0xffff) as i32 == IDC_NEW_NOTE
-                    && ((wparam.0 >> 16) & 0xffff) as i32 == BN_CLICKED
+                    && ((wparam.0 >> 16) & 0xffff) == BN_CLICKED as usize
                 {
                     let Some(state) = main_state_of(hwnd) else {
                         return LRESULT(0);
                     };
                     let id = state.next_note_id;
                     state.next_note_id += 1;
-                    let instance = GetModuleHandleW(PCWSTR::null());
-                    spawn_note(hwnd, instance, id);
+                    let instance =
+                        GetModuleHandleW(PCWSTR::null()).expect("GetModuleHandleW failed");
+                    spawn_note(hwnd, instance.into(), id);
                     LIVE_NOTES.fetch_add(1, Ordering::Relaxed);
                     update_main_title(hwnd);
                 }
@@ -343,7 +344,7 @@ unsafe extern "system" fn note_wndproc(
                 // window to re-count.
                 let owner = note_state_of(hwnd)
                     .map(|s| s.owner)
-                    .unwrap_or(std::ptr::null_mut());
+                    .unwrap_or(HWND(std::ptr::null_mut()));
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut NoteState;
                 if !ptr.is_null() {
                     SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);

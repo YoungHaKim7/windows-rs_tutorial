@@ -124,14 +124,14 @@ unsafe extern "system" fn wndproc(
                     // way is to ask the control, because it owns the truth:
                     let checked = SendMessageW(state.hwnd_check, BM_GETCHECK, None, None).0 as i32;
 
-                    if checked == BST_CHECKED && !state.clock_on {
+                    if checked == BST_CHECKED.0 as i32 && !state.clock_on {
                         // One timer, ticking once per second. WM_TIMER is a
                         // *synthesized* message: Windows posts it when the
                         // interval elapses — no thread involved, low
                         // resolution (~10-15 ms), perfect for a clock.
                         SetTimer(Some(hwnd), TIMER_CLOCK, 1000, None);
                         state.clock_on = true;
-                    } else if checked != BST_CHECKED && state.clock_on {
+                    } else if checked != BST_CHECKED.0 as i32 && state.clock_on {
                         _ = KillTimer(Some(hwnd), TIMER_CLOCK);
                         state.clock_on = false;
                         _ = SetWindowTextW(hwnd, w!("e45 · Checkbox — tick 'Show clock'"));
@@ -144,8 +144,7 @@ unsafe extern "system" fn wndproc(
                 if wparam.0 == TIMER_CLOCK {
                     // GetLocalTime fills a SYSTEMTIME by value — no UTC
                     // conversion, exactly what a wall clock wants.
-                    let mut now = SYSTEMTIME::default();
-                    GetLocalTime(&mut now);
+                    let now = GetLocalTime();
                     _ = SetWindowTextW(
                         hwnd,
                         &HSTRING::from(format!(

@@ -54,47 +54,92 @@ fn main() {
         // One helper so the SS_* style is the only thing that varies. Note
         // `hmenu = None`: a pure label never sends WM_COMMAND, so it needs
         // no control id.
-        let mk_static =
-            |style: i32, text: PCWSTR, ex_style: u32, x: i32, y: i32, w: i32, h: i32| {
-                CreateWindowExW(
-                    ex_style,
-                    w!("STATIC"),
-                    text,
-                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | style),
-                    x,
-                    y,
-                    w,
-                    h,
-                    Some(hwnd),
-                    None,
-                    Some(instance.into()),
-                    None,
-                )
-            };
+        let mk_static = |style: STATIC_STYLES,
+                         text: PCWSTR,
+                         ex_style: WINDOW_EX_STYLE,
+                         x: i32,
+                         y: i32,
+                         w: i32,
+                         h: i32| {
+            CreateWindowExW(
+                ex_style,
+                w!("STATIC"),
+                text,
+                WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | style.0),
+                x,
+                y,
+                w,
+                h,
+                Some(hwnd),
+                None,
+                Some(instance.into()),
+                None,
+            )
+        };
 
         // ---- Column 1: the three text alignments -----------------------------
         // SS_LEFT is 0 (the default) — spelled out anyway for symmetry.
-        _ = mk_static(SS_LEFT.0, w!("SS_LEFT — flush left"), 0, 20, 20, 170, 20);
-        _ = mk_static(SS_CENTER.0, w!("SS_CENTER"), 0, 20, 48, 170, 20);
-        _ = mk_static(SS_RIGHT.0, w!("SS_RIGHT — flush right"), 0, 20, 76, 170, 20);
+        _ = mk_static(
+            SS_LEFT,
+            w!("SS_LEFT — flush left"),
+            WINDOW_EX_STYLE(0),
+            20,
+            20,
+            170,
+            20,
+        );
+        _ = mk_static(
+            SS_CENTER,
+            w!("SS_CENTER"),
+            WINDOW_EX_STYLE(0),
+            20,
+            48,
+            170,
+            20,
+        );
+        _ = mk_static(
+            SS_RIGHT,
+            w!("SS_RIGHT — flush right"),
+            WINDOW_EX_STYLE(0),
+            20,
+            76,
+            170,
+            20,
+        );
 
         // ---- Column 2: frames and sunken boxes --------------------------------
         // SS_ETCHEDFRAME: the classic two-tone "etched" border — exactly what
         // a group box draws. Give it no text; it is pure line art.
-        _ = mk_static(SS_ETCHEDFRAME.0, w!(""), 0, 210, 20, 150, 40);
+        _ = mk_static(SS_ETCHEDFRAME, w!(""), WINDOW_EX_STYLE(0), 210, 20, 150, 40);
         // SS_SUNKEN: a simple sunken edge — the look of a read-only value box.
-        _ = mk_static(SS_SUNKEN.0, w!(""), 0, 210, 72, 150, 40);
+        _ = mk_static(SS_SUNKEN, w!(""), WINDOW_EX_STYLE(0), 210, 72, 150, 40);
         // The everyday "sunken box" is often SS_SUNKEN combined with the
         // WS_EX_CLIENTEDGE extended style — heavier, edit-control-like border.
         _ = mk_static(SS_SUNKEN, w!(""), WS_EX_CLIENTEDGE, 380, 20, 150, 40);
 
         // Captions naming each frame — STATICs captioning STATICs.
-        _ = mk_static(SS_LEFT.0, w!("SS_ETCHEDFRAME"), 0, 210, 66, 150, 18);
-        _ = mk_static(SS_LEFT.0, w!("SS_SUNKEN"), 0, 210, 118, 150, 18);
+        _ = mk_static(
+            SS_LEFT,
+            w!("SS_ETCHEDFRAME"),
+            WINDOW_EX_STYLE(0),
+            210,
+            66,
+            150,
+            18,
+        );
+        _ = mk_static(
+            SS_LEFT,
+            w!("SS_SUNKEN"),
+            WINDOW_EX_STYLE(0),
+            210,
+            118,
+            150,
+            18,
+        );
         _ = mk_static(
             SS_LEFT,
             w!("SS_SUNKEN + EX_CLIENTEDGE"),
-            0,
+            WINDOW_EX_STYLE(0),
             380,
             66,
             170,
@@ -109,7 +154,7 @@ fn main() {
         _ = mk_static(
             SS_CENTER,
             w!("Labels eat no input — click anywhere; the parent answers"),
-            0,
+            WINDOW_EX_STYLE(0),
             20,
             170,
             510,

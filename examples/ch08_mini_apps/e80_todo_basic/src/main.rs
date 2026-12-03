@@ -155,12 +155,12 @@ unsafe extern "system" fn wndproc(
                     26,
                     Some(hwnd),
                     Some(HMENU(IDC_ENTRY as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
 
-                let add = CreateWindowExW(
+                let _add = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!("Add"),
@@ -171,14 +171,14 @@ unsafe extern "system" fn wndproc(
                     26, // BS_DEFPUSHBUTTON: Enter in the EDIT fires this
                     Some(hwnd),
                     Some(HMENU(IDC_ADD as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
 
                 // LBS_NOTIFY: without it the listbox stays SILENT — no
                 // LBN_* notifications ever reach us.
-                let list = CreateWindowExW(
+                let _list = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
                     w!("LISTBOX"),
                     w!(""),
@@ -189,12 +189,12 @@ unsafe extern "system" fn wndproc(
                     280,
                     Some(hwnd),
                     Some(HMENU(IDC_LIST as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
 
-                let delete = CreateWindowExW(
+                let _delete = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     w!("BUTTON"),
                     w!("Delete selected"),
@@ -205,7 +205,7 @@ unsafe extern "system" fn wndproc(
                     28,
                     Some(hwnd),
                     Some(HMENU(IDC_DELETE as _)),
-                    Some(instance.into()),
+                    Some(instance),
                     None,
                 )
                 .expect("CreateWindowExW failed");
@@ -217,7 +217,7 @@ unsafe extern "system" fn wndproc(
                     }
                     let wide = to_wide(seed);
                     SendMessageW(
-                        GetDlgItem(Some(hwnd), IDC_LIST),
+                        GetDlgItem(Some(hwnd), IDC_LIST).expect("GetDlgItem failed"),
                         LB_ADDSTRING,
                         None,
                         Some(LPARAM(wide.as_ptr() as isize)),
@@ -237,7 +237,7 @@ unsafe extern "system" fn wndproc(
                     // Add: pull the entry text, mirror-append, clear.
                     // The double bookkeeping (Vec AND control) IS the
                     // pattern this example teaches.
-                    (IDC_ADD, n) if n == BN_CLICKED => {
+                    (IDC_ADD, n) if n == BN_CLICKED as i32 => {
                         let text = take_entry(hwnd).trim().to_string();
                         if !text.is_empty() {
                             if let Some(state) = state_of(hwnd) {
@@ -252,22 +252,24 @@ unsafe extern "system" fn wndproc(
                                 Some(LPARAM(wide.as_ptr() as isize)),
                             );
                         }
-                        _ = SetFocus(Some(GetDlgItem(Some(hwnd), IDC_ENTRY)));
+                        _ = SetFocus(Some(
+                            GetDlgItem(Some(hwnd), IDC_ENTRY).expect("GetDlgItem failed"),
+                        ));
                         LRESULT(0)
                     }
 
                     // Selection moved → maybe re-enable Delete.
-                    (IDC_LIST, n) if n == LBN_SELCHANGE => {
+                    (IDC_LIST, n) if n == LBN_SELCHANGE as i32 => {
                         sync_delete_button(hwnd);
                         LRESULT(0)
                     }
 
-                    (IDC_DELETE, n) if n == BN_CLICKED => {
+                    (IDC_DELETE, n) if n == BN_CLICKED as i32 => {
                         let list = GetDlgItem(Some(hwnd), IDC_LIST).unwrap();
                         let sel = SendMessageW(list, LB_GETCURSEL, None, None).0 as i32;
                         if sel >= 0 {
                             // Same index, both stores — the mirror rule.
-                            SendMessageW(list, LB_DELETESTRING, Some(WPARAM(sel)), None);
+                            SendMessageW(list, LB_DELETESTRING, Some(WPARAM(sel as usize)), None);
                             if let Some(state) = state_of(hwnd)
                                 && (sel as usize) < state.items.len()
                             {
