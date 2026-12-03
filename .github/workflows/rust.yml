@@ -66,4 +66,4 @@ jobs:
       # All 100 examples are GUI binaries with no unit tests, so the CI
       # gate is "everything compiles and links" (plus clippy/fmt above).
       - name: Build workspace
-        run: cargo build --workspace --all-features
+        run: cargo build --workspace --all-features 
